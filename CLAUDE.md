@@ -2,6 +2,15 @@
 
 # SHOTGUN — standing brief
 
+> **Source of truth: [`design-reference/BUILD-PLAN.md`](design-reference/BUILD-PLAN.md)**
+> (30 Nov 2026) - product brief, rules, stage order and status, every
+> decision so far, and the brand rollout list. Brand and the new look:
+> [`design-reference/shotgun-design-spec.md`](design-reference/shotgun-design-spec.md),
+> logo files in `design-reference/brand/`, approved mockups in
+> `design-reference/screens/` (layout and copy; BUILD-PLAN's brand palette
+> wins where colours differ). Where this file disagrees with BUILD-PLAN.md,
+> BUILD-PLAN.md wins. The older `design_handoff_*` folders are superseded.
+
 ## Product
 
 Shotgun is a **co-pilot, not a navigation app**.
@@ -66,8 +75,8 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 1 | Strip Navigate (PR #6) | **done, pushed** |
 | 2 | Feed fixes (PRs #7, #8) | merged |
 | 3 | Cruise core | **PR #14, awaiting merge** (branch `stage-3-cruise-core`) |
-| 8 | Visual refresh | |
-| 4 | Handoff (Waze / Google Maps / Apple Maps) | |
+| 8 | Visual refresh | PR #18; brand rollout on `stage-8b-brand-rollout` |
+| 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026**, PR #19 |
 | 5 | Reroute | |
 | 6 | National data | |
 | 7 | Community pipeline | plan approved; code only after stages 3–5 |
