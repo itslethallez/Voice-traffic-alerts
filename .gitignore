@@ -60,3 +60,4 @@ _spike/token.js
 
 # Gradle output from local native modules
 modules/*/android/build/
+__pycache__/
