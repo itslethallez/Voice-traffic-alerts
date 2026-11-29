@@ -13,10 +13,9 @@ import { MapOverlayPanel } from '../components/base/MapOverlayPanel';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { startPerfMonitor, stopPerfMonitor } from '../diagnostics/frameRate';
 import { haversineDistance } from '../geo/distance';
-import { distanceToPolyline } from '../geo/routePolyline';
 import { endHandoff, driveWith } from '../handoff/handoffRuntime';
 import { NAV_APP_LABELS } from '../handoff/navApps';
-import { ON_ROUTE_CORRIDOR_M } from '../handoff/onRouteCounts';
+import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { HandoffPanel } from './handoff/HandoffPanel';
 import { visibleManualReportAlerts } from '../store/manualReportAlert';
@@ -253,10 +252,10 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const handoffSheetActive = handoffStatus === 'planning' || handoffStatus === 'ready' || handoffStatus === 'error';
   /** While riding, rows on the handed-off route say so (mockup board 4). */
   const isOnHandoffRoute = (alert: WazeAlert): boolean =>
-    riding &&
-    handoffRoute !== null &&
-    distanceToPolyline({ latitude: alert.latitude, longitude: alert.longitude }, handoffRoute.polyline) <=
-      ON_ROUTE_CORRIDOR_M;
+    isOnRiddenRoute(
+      { latitude: alert.latitude, longitude: alert.longitude },
+      { status: handoffStatus, route: handoffRoute }
+    );
 
   const renderRow = (item: NearbyAlertItem) => (
     <AheadRow

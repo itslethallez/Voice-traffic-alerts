@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, Map as MapIcon, MapPin, Navigation2, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { Column, Row, Stack } from '../../components/base/Layout';
+import { requestBannerPermission } from '../../banner/nativeBanner';
 import { driveWith, endHandoff } from '../../handoff/handoffRuntime';
 import { NAV_APP_LABELS, orderedNavApps, type NavAppId } from '../../handoff/navApps';
 import { useHandoffStore } from '../../store/useHandoffStore';
@@ -40,6 +41,19 @@ export function HandoffPanel() {
   const error = useHandoffStore((state) => state.error);
   const preferred = useSettingsStore((state) => state.preferredNavApp);
   const [openFailed, setOpenFailed] = useState<NavAppId | null>(null);
+  const [bannersOff, setBannersOff] = useState(false);
+
+  // Banners over the nav app need notification permission - ask now, the
+  // moment it starts to matter, and say plainly if it's off.
+  useEffect(() => {
+    let live = true;
+    void requestBannerPermission().then((granted) => {
+      if (live) setBannersOff(!granted);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   if (!destination) return null;
   const apps = orderedNavApps(Platform.OS, preferred);
@@ -132,7 +146,9 @@ export function HandoffPanel() {
         <Row gap="sm" align="center" style={styles.reassure}>
           <ShieldCheck size={18} strokeWidth={2.2} color={colors.roadkill} />
           <Text style={styles.reassureText}>
-            Shotgun rides along in the background and calls out what's ahead.
+            {bannersOff
+              ? "Shotgun rides along and calls out what's ahead. Notifications are off, so it can't show alerts over your nav app."
+              : "Shotgun rides along in the background, calls out what's ahead and shows it over your nav app."}
           </Text>
         </Row>
       </Stack>

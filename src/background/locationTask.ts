@@ -135,7 +135,7 @@ export async function startBackgroundLocationUpdatesAsync(): Promise<void> {
     // screen locked. Ignored on Android.
     pausesUpdatesAutomatically: false,
     foregroundService: {
-      notificationTitle: 'Voice Traffic Alerts',
+      notificationTitle: 'Shotgun',
       notificationBody: 'Listening for alerts on your route.',
       // Without this, swiping the app away in Android's recent-apps
       // switcher leaves the foreground service (and this task, and every

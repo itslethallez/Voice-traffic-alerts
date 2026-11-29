@@ -68,6 +68,17 @@ module.exports = {
         },
       ],
       'expo-font',
+      // Shotgun's banner over Waze / Google Maps (src/banner/). The
+      // crosshair glyph (white on clear, as Android requires) is the
+      // status-bar icon; teal
+      // matches tokens.colors.accent.
+      [
+        'expo-notifications',
+        {
+          icon: './assets/notification-icon.png',
+          color: '#00E5D6',
+        },
+      ],
       // The full SHOTGUN brand mark (dial + wordmark + motto) centred on
       // charcoal - same ground the app shell paints behind the map.
       [

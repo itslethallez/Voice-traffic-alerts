@@ -6,6 +6,11 @@ import { registerRootComponent } from 'expo';
 // background by a location event).
 import './src/background/locationTask';
 
+// Plugs the real over-other-apps banner into the trip runtime
+// (src/banner/bannerPresenter.ts) - also at module scope, so a background
+// relaunch with no component tree still gets banners.
+import './src/banner/nativeBanner';
+
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

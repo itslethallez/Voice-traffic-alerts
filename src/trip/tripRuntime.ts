@@ -75,6 +75,10 @@ import {
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTripStore } from '../store/useTripStore';
 import { checkHandoffArrival } from '../handoff/handoffArrival';
+import { isOnRiddenRoute } from '../handoff/onRouteCounts';
+import { useHandoffStore } from '../store/useHandoffStore';
+import { presentBanner } from '../banner/bannerPresenter';
+import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
   BRIEFING_FETCH_RETRY_INTERVAL_MS,
@@ -637,7 +641,10 @@ async function checkSpeedCameraWarning(
   try {
     // speakUrgentAsync, not speakAsync: on-device voice first, so the
     // 500m/200m checkpoint isn't spent waiting on a Google round-trip.
-    await speakUrgentAsync(formatSpeedCameraWarning(warning.target.kind, warning.checkpoint, warning.confirmedSpeeding, warning.road), {
+    const warningText = formatSpeedCameraWarning(warning.target.kind, warning.checkpoint, warning.confirmedSpeeding, warning.road);
+    // Banner first: it is what a driver in Waze / Google Maps glances at.
+    presentBanner({ kind: 'alert', title: warningText, body: warning.road && 'roadName' in warning.road ? warning.road.roadName : null });
+    await speakUrgentAsync(warningText, {
       rate: settings.voiceRate,
       volume: settings.voiceVolume,
     });
@@ -726,7 +733,11 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
     // Real-time: push to the trip store the instant this is dispatched to
     // speech, not after the whole utterance finishes - otherwise the
     // on-screen card lags several seconds behind the voice.
-    (entry) => useTripStore.getState().pushAnnouncement(entry)
+    (entry) => {
+      useTripStore.getState().pushAnnouncement(entry);
+      const point = { latitude: entry.candidate.alert.latitude, longitude: entry.candidate.alert.longitude };
+      presentBanner(alertBanner(entry, isOnRiddenRoute(point, useHandoffStore.getState())));
+    }
   );
   announcerState = result.state;
 
@@ -792,6 +803,7 @@ async function discloseLocationGaps(settings: ReturnType<typeof useSettingsStore
     if (store.bannerMessage === null) store.setBannerMessage(LOCATION_GAP_BANNER_MESSAGE);
     if (!locationGapNoticeSpoken && !settings.masterMute) {
       locationGapNoticeSpoken = true;
+      presentBanner(noticeBanner(LOCATION_GAP_BANNER_MESSAGE));
       try {
         await speakAsync(LOCATION_GAP_SPOKEN_NOTICE, { rate: settings.voiceRate, volume: settings.voiceVolume });
       } catch (error) {
@@ -818,6 +830,7 @@ async function discloseRoadMatchingState(settings: ReturnType<typeof useSettings
     if (store.bannerMessage === null) store.setBannerMessage(ROAD_DEGRADED_BANNER_MESSAGE);
     if (!roadDegradedNoticeSpoken && !settings.masterMute) {
       roadDegradedNoticeSpoken = true;
+      presentBanner(noticeBanner(ROAD_DEGRADED_BANNER_MESSAGE));
       console.warn(`[road] degraded - disclosing (${JSON.stringify(getRoadMatchingStats())})`);
       try {
         await speakAsync(ROAD_DEGRADED_SPOKEN_NOTICE, { rate: settings.voiceRate, volume: settings.voiceVolume });

@@ -60,3 +60,16 @@ export function mainRoad(route: MapboxRoute): string | null {
   }
   return best;
 }
+
+/** True when the point is on the route the driver handed off to their nav
+ * app (same corridor the handoff sheet counts with). False when not riding. */
+export function isOnRiddenRoute(
+  point: GeoPoint,
+  ride: { status: string; route: { polyline: GeoPoint[] } | null }
+): boolean {
+  return (
+    ride.status === 'riding' &&
+    ride.route !== null &&
+    distanceToPolyline(point, ride.route.polyline) <= ON_ROUTE_CORRIDOR_M
+  );
+}
