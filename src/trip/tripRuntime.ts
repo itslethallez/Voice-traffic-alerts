@@ -79,6 +79,9 @@ import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
+import { presentOverlay } from '../overlay/overlayPresenter';
+import { buildRideOverlay } from '../overlay/rideOverlayContent';
+import { feedStateFor } from '../screens/cruise/feedState';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
   BRIEFING_FETCH_RETRY_INTERVAL_MS,
@@ -512,6 +515,8 @@ export function handleDriverUpdate(
   checkGoogleTtsWatchdog(Date.now());
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
+  noteJourneyStart(driver.speedKmh, nowMs);
+  updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
 
   const generation = chainGeneration;
@@ -764,6 +769,58 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
   await checkSpeedCameraWarning(driver, nowMs, settings, routeCorridor);
   await discloseRoadMatchingState(settings);
   await discloseLocationGaps(settings);
+}
+
+/**
+ * The "Riding shotgun" strip over the nav app (Android overlay): rebuilt on
+ * every fix - muted or not, since a muted driver needs it most - and only
+ * passed on when it changes (overlay/overlayPresenter.ts).
+ */
+/** Above this, a handed-off ride counts as under way and the strip shows. */
+const JOURNEY_START_SPEED_KMH = 10;
+let journeyStartedAtMs: number | null = null;
+/** Dev drive-test aid: EXPO_PUBLIC_BANNER_DEMO=1 shows the strip without
+ * moving (the emulator's simulated GPS can't always drive). */
+const OVERLAY_DEMO =
+  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1';
+
+function noteJourneyStart(speedKmh: number, nowMs: number): void {
+  if (useHandoffStore.getState().status !== 'riding') {
+    journeyStartedAtMs = null;
+    return;
+  }
+  if (journeyStartedAtMs === null && (speedKmh >= JOURNEY_START_SPEED_KMH || OVERLAY_DEMO)) {
+    journeyStartedAtMs = nowMs;
+    console.log(`[overlay] journey under way (${Math.round(speedKmh)} km/h) - strip on`);
+  }
+}
+
+/** Ride just started (or the app needs it now): build from the last known
+ * position instead of waiting for the next fix. */
+export function refreshRideOverlay(): void {
+  const trip = useTripStore.getState();
+  noteJourneyStart(trip.driverSpeedKmh ?? 0, Date.now());
+  updateRideOverlay(trip.driverPosition, Date.now());
+}
+
+function updateRideOverlay(position: DriverState['position'] | null, nowMs: number): void {
+  const trip = useTripStore.getState();
+  presentOverlay(
+    buildRideOverlay({
+      ride: useHandoffStore.getState(),
+      driver: position,
+      alerts: [...alertsCache.alerts, ...corridorAlerts],
+      fixedCameras: trip.fixedCameras,
+      feedState: feedStateFor({
+        isOffline: trip.isOffline,
+        fetchedAtMs: alertsCache.fetchedAtMs,
+        pollMode: trip.pollMode,
+        nowMs,
+      }),
+      journeyStartedAtMs,
+      nowMs,
+    })
+  );
 }
 
 /** Moving, and no fix for this long: the phone is holding location back

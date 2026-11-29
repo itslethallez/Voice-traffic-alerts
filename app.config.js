@@ -85,7 +85,7 @@ module.exports = {
         'expo-splash-screen',
         {
           image: './assets/brand/splash-icon.png',
-          imageWidth: 160,
+          imageWidth: 200,
           resizeMode: 'contain',
           backgroundColor: '#0B1220',
         },

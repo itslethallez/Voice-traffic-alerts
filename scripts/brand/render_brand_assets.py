@@ -105,8 +105,10 @@ if __name__ == '__main__':
     # #151E2E background is set as a colour in app.config.js.
     save(ping(1024, scale=0.86), BRAND, 'adaptive-foreground.png')
     save(ping(1024, scale=0.86, mono=(255, 255, 255, 255)), BRAND, 'adaptive-monochrome.png')
-    # Splash: the rounded tile, centred on #0B1220 by expo-splash-screen.
-    save(ping(1024, tile=SURFACE), BRAND, 'splash-icon.png')
+    # Splash: the bare mark on #0B1220 (set in app.config.js). Android 12+
+    # crops splash icons to a circle, which cut the tile's corners, so no
+    # tile - scaled to sit inside that circle.
+    save(ping(1024, scale=0.85), BRAND, 'splash-icon.png')
     # Android status-bar icon: plain white silhouette (Android tints it).
     save(ping(96, scale=1.45, mono=(255, 255, 255, 255)), BRAND, 'notification-icon.png')
     # Web favicon / admin pages.
