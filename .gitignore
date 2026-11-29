@@ -57,3 +57,6 @@ _spike/token.js
 /_*.js
 /.tmp-*
 /*.png
+
+# Gradle output from local native modules
+modules/*/android/build/
