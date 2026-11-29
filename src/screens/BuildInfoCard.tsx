@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card } from '../components/base/Card';
-import { colors, radii, spacing, typography } from '../theme/tokens';
+import { colors, radii, sizes, spacing, typography } from '../theme/tokens';
 
 /**
  * expo-updates' native module has been a moving target this whole
@@ -40,7 +40,7 @@ export function BuildInfoCard() {
 
   if (!Updates) {
     return (
-      <Card variant="outlined" padding="md">
+      <Card padding="md">
         <Text style={styles.status}>
           Build info unavailable - this binary doesn't have expo-updates linked. Rebuilding (not
           just an OTA push) should fix this.
@@ -84,29 +84,29 @@ export function BuildInfoCard() {
   };
 
   return (
-    <Card variant="outlined" padding="md">
+    <Card padding="md">
       <View style={styles.row}>
-        <Text style={styles.label}>RUNNING</Text>
+        <Text style={styles.label}>Running</Text>
         <Text style={styles.value}>
           {Updates.isEmbeddedLaunch ? 'Embedded build (no OTA update applied)' : 'OTA update'}
         </Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>UPDATE ID</Text>
+        <Text style={styles.label}>Update ID</Text>
         <Text style={styles.value}>{Updates.updateId ?? '—'}</Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>PUBLISHED</Text>
+        <Text style={styles.label}>Published</Text>
         <Text style={styles.value}>
           {Updates.createdAt ? Updates.createdAt.toLocaleString() : '—'}
         </Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>CHANNEL</Text>
+        <Text style={styles.label}>Channel</Text>
         <Text style={styles.value}>{Updates.channel ?? '—'}</Text>
       </View>
       <View style={styles.row}>
-        <Text style={styles.label}>RUNTIME VERSION</Text>
+        <Text style={styles.label}>Runtime version</Text>
         <Text style={styles.value}>{Updates.runtimeVersion ?? '—'}</Text>
       </View>
 
@@ -118,7 +118,7 @@ export function BuildInfoCard() {
             accessibilityRole="button"
             accessibilityLabel="Restart to apply the downloaded update"
           >
-            <Text style={styles.buttonText}>RESTART TO APPLY UPDATE</Text>
+            <Text style={styles.buttonText}>Restart to apply update</Text>
           </Pressable>
         ) : (
           <Pressable
@@ -133,9 +133,9 @@ export function BuildInfoCard() {
             accessibilityLabel="Check for updates"
           >
             {state === 'checking' || state === 'downloading' ? (
-              <ActivityIndicator color={colors.charcoal} />
+              <ActivityIndicator color={colors.onAccent} />
             ) : (
-              <Text style={styles.buttonText}>CHECK FOR UPDATES</Text>
+              <Text style={styles.buttonText}>Check for updates</Text>
             )}
           </Pressable>
         )}
@@ -164,13 +164,12 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: typography.fontFamily.bodyMedium,
-    fontSize: typography.fontSize.caption,
-    letterSpacing: typography.letterSpacing.tight,
-    color: colors.textMuted,
+    fontSize: typography.fontSize.meta,
+    color: colors.textSecondary,
   },
   value: {
     fontFamily: typography.fontFamily.bodySemibold,
-    fontSize: typography.fontSize.caption,
+    fontSize: typography.fontSize.meta,
     color: colors.textPrimary,
     flexShrink: 1,
     textAlign: 'right',
@@ -180,8 +179,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   button: {
-    height: 44,
-    borderRadius: radii.md,
+    height: sizes.button,
+    borderRadius: radii.pill,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -194,10 +193,9 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   buttonText: {
-    fontFamily: typography.fontFamily.display,
+    fontFamily: typography.fontFamily.heavy,
     fontSize: typography.fontSize.body,
-    letterSpacing: typography.letterSpacing.tight,
-    color: colors.charcoal,
+    color: colors.onAccent,
   },
   status: {
     fontFamily: typography.fontFamily.bodyMedium,

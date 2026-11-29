@@ -73,5 +73,8 @@ export function corridorAlertToWazeAlert(alert: RemoteCorridorAlert): WazeAlert 
     near_by: null,
     comments: [],
     num_comments: 0,
+    // Police notices publish dates, not times (the scraper stores local
+    // midnight to 23:59) - the window's end is what the driver needs.
+    scheduled_until_utc: alert.source === 'police_notice' ? alert.expires_at : null,
   };
 }

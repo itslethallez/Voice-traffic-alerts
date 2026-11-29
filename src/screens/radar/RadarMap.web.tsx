@@ -6,7 +6,8 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import type { WazeAlert } from '../../api/waze/types';
 import { haversineDistance } from '../../geo/distance';
 import { clusterMarkers, markerSeparationMeters } from '../../geo/declutterMarkers';
-import { DRIVER_CAR_SVG } from './driverCarGlyph';
+import { DRIVER_ARROW_SVG } from './driverArrowGlyph';
+import { scheduledWindowLabel } from '../cruise/scheduledWindowLabel';
 import type { FixedSpeedCamera } from '../../data/fixedSpeedCameras';
 import {
   baseExaggerationAtZoom,
@@ -30,7 +31,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { maxAlertDistanceMeters } from '../../engine/alertDistance';
 import { useTripStore } from '../../store/useTripStore';
 import { alertTypeMeta } from '../../theme/alertTypeMeta';
-import { alpha, colors, map3d, radii, spacing, typography } from '../../theme/tokens';
+import { alpha, colors, map3d, radii, sizes, spacing, typography } from '../../theme/tokens';
 import { formatCompactDistance } from './formatCompactDistance';
 import { ROUTE_OPTION_COLORS } from './routeOptionPresentation';
 import { Speedometer } from './Speedometer';
@@ -583,17 +584,17 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
     markersRef.current = [];
 
     if (displayDriverPosition) {
-      // §7's vehicle marker: the same DRIVER_CAR_SVG the native puck PNG
-      // renders - top-down car in an accent halo. Still points up: the
-      // camera is heading-up, so up = direction of travel.
+      // Stage 8 marker: the same DRIVER_ARROW_SVG the native puck PNG
+      // renders - teal arrow in a teal halo. Points up: the camera is
+      // heading-up, so up = direction of travel.
       const driver = document.createElement('div');
       driver.setAttribute('aria-label', 'Your current location');
       Object.assign(driver.style, {
-        width: '34px',
-        height: '45px',
-        filter: `drop-shadow(0 0 10px ${alpha(colors.accent, 0.75)})`,
+        width: '48px',
+        height: '48px',
+        filter: `drop-shadow(0 2px 6px ${alpha(colors.night, 0.6)})`,
       });
-      driver.innerHTML = DRIVER_CAR_SVG;
+      driver.innerHTML = DRIVER_ARROW_SVG;
       markersRef.current.push(
         new mapboxgl.Marker({ element: driver, anchor: 'center' })
           .setLngLat([displayDriverPosition.longitude, displayDriverPosition.latitude])
@@ -741,7 +742,7 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
       if (extraCount > 0) marker.append(makeClusterBadge(extraCount));
       const reportMarker = new mapboxgl.Marker({ element: marker, anchor: 'center' })
         .setLngLat([alert.longitude, alert.latitude])
-        .setPopup(new mapboxgl.Popup({ offset: 22 }).setText(`${meta.label} · ${alert.street ?? alert.city ?? 'Location attached'} · Reported ${Math.max(0, Math.round((now - Date.parse(alert.publish_datetime_utc)) / 60000))} min ago${alert.description ? ` · ${alert.description}` : ''}`))
+        .setPopup(new mapboxgl.Popup({ offset: 22 }).setText(`${meta.label} · ${alert.street ?? alert.city ?? 'Location attached'} · ${scheduledWindowLabel(alert, now) ?? `Reported ${Math.max(0, Math.round((now - Date.parse(alert.publish_datetime_utc)) / 60000))} min ago`}${alert.description ? ` · ${alert.description}` : ''}`))
         .addTo(map);
       if (focusedAlert?.alert_id === alert.alert_id) reportMarker.togglePopup();
       markersRef.current.push(reportMarker);
@@ -805,12 +806,14 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
           </Text>
         </GlassView>
       ) : null}
-      {/* The paired speed sign (design reference Im52.png): a left-edge
-          capsule, vertically centred near the driver rather than parked
-          in a bottom corner. Read-only - never eats a map gesture. */}
-      <View style={[styles.speedSignWrap, { left: spacing.sm + insets.left }]} pointerEvents="none">
-        <Speedometer />
-      </View>
+      {/* Speed roundel: Navigate only. Cruise drops it (owner, 29 Nov
+          2026) - the car already shows speed, and on Cruise it sat over
+          the tapped-alert card. Read-only - never eats a map gesture. */}
+      {isNavigating ? (
+        <View style={[styles.speedSignWrap, { left: spacing.sm + insets.left }]} pointerEvents="none">
+          <Speedometer />
+        </View>
+      ) : null}
       {/* Stage C's next-turn banner lives in DriveScreen's top overlay
           panel now (flow layout in the ModeSwitch's slot while
           navigating) - nothing map-internal to render here. */}
@@ -840,8 +843,8 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
           }}
           disabled={!driverPosition}
           accessibilityRole="button"
-          accessibilityLabel="RECENTER ON MY LOCATION"
-          accessibilityHint="Centers the map on your current location"
+          accessibilityLabel="Recentre on my location"
+          accessibilityHint="Centres the map on your current location"
         >
           <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
             <LocateFixed size={20} strokeWidth={2.2} color={colors.accent} />
@@ -851,7 +854,7 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
           style={styles.zoomButton}
           onPress={() => mapRef.current?.zoomIn({ duration: 350 })}
           accessibilityRole="button"
-          accessibilityLabel="ZOOM IN"
+          accessibilityLabel="Zoom in"
           accessibilityHint="Increases the map zoom by one level"
         >
           <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
@@ -863,7 +866,7 @@ export function RadarMap({ focusedAlert = null, now = Date.now(), topOverlayBott
           style={styles.zoomButton}
           onPress={() => mapRef.current?.zoomOut({ duration: 350 })}
           accessibilityRole="button"
-          accessibilityLabel="ZOOM OUT"
+          accessibilityLabel="Zoom out"
           accessibilityHint="Decreases the map zoom by one level"
         >
           <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
@@ -939,15 +942,15 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   recenterButton: {
-    width: 44,
-    height: 44,
+    width: sizes.button,
+    height: sizes.button,
   },
   recenterButtonDisabled: {
     opacity: 1,
   },
   zoomButton: {
-    width: 44,
-    height: 44,
+    width: sizes.button,
+    height: sizes.button,
   },
   controlGlass: {
     flex: 1,

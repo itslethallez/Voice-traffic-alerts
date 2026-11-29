@@ -395,6 +395,10 @@ async function fetchAndApplyAlerts(boundingBox: WazeBoundingBoxParams, nowMs: nu
 async function pollIfDue(driver: DriverState, nowMs: number, announceDistanceMeters: number): Promise<void> {
   movementState = updateMovementState(movementState, driver.position, nowMs);
   const plan = planPoll(driver, movementState, nowMs, announceDistanceMeters);
+  if (useTripStore.getState().pollMode !== plan.reason) {
+    console.log(`[trip] poll mode -> ${plan.reason}`);
+    useTripStore.getState().setPollMode(plan.reason);
+  }
 
   if (!plan.shouldPoll || !plan.boundingBox) return;
 

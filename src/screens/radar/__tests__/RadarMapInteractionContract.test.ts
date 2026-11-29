@@ -6,11 +6,13 @@ const source = fs.readFileSync(path.join(root, 'src/screens/radar/RadarMap.tsx')
 const webSource = fs.readFileSync(path.join(root, 'src/screens/radar/RadarMap.web.tsx'), 'utf8');
 
 describe('RadarMap interaction and marker contract', () => {
-  it('puts visible words and accessible names on both circular zoom controls', () => {
-    expect(source).toContain('accessibilityLabel="ZOOM IN"');
-    expect(source).toContain('accessibilityLabel="ZOOM OUT"');
-    expect(source).toMatch(/zoomButtonLabel}>IN<\/Text>/);
-    expect(source).toMatch(/zoomButtonLabel}>OUT<\/Text>/);
+  it('puts a plus/minus glyph and an accessible name on both circular zoom controls', () => {
+    // Stage 8: round chrome buttons with Plus / Minus glyphs (the old
+    // "+ IN" / "- OUT" text labels went with the all-caps chrome).
+    expect(source).toContain('accessibilityLabel="Zoom in"');
+    expect(source).toContain('accessibilityLabel="Zoom out"');
+    expect(source).toMatch(/<Plus size=/);
+    expect(source).toMatch(/<Minus size=/);
   });
 
   it('renders and visibly selects a SHOW ON MAP target even when it is outside the current marker set', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Camera as CameraIcon, LocateFixed } from 'lucide-react-native';
+import { Camera as CameraIcon, LocateFixed, Minus, Plus, X } from 'lucide-react-native';
 import type { WazeAlert } from '../../api/waze/types';
 import { env } from '../../config/env';
 import type { FixedSpeedCamera } from '../../data/fixedSpeedCameras';
@@ -16,7 +16,7 @@ import { announcementLocation, resolveAreaName } from '../../speech/formatAnnoun
 import { visibleManualReportAlerts } from '../../store/manualReportAlert';
 import { visibleNearbyReportAlerts } from '../../store/nearbyReportAlert';
 import { MAP_STYLE_JSON, MAP_STYLE_URL } from '../../config/mapStyle';
-import { visibleTypesFromFilters } from '../../store/settingsDefaults';
+import { visibleTypesFromFilters, wazeTypeToAlertFilter } from '../../store/settingsDefaults';
 import { useNavigationStore } from '../../store/useNavigationStore';
 import { useRouteOptionsStore } from '../../store/useRouteOptionsStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -33,19 +33,22 @@ import {
   trimmedReliefM,
   trueReliefFromMeasured,
 } from '../../geo/terrainRelief';
-import { alpha, colors, map3d, radii, spacing, typography } from '../../theme/tokens';
+import { alpha, colors, map3d, radii, shadows, sizes, spacing, typography } from '../../theme/tokens';
+import { alertVisual } from '../cruise/alertVisual';
+import { REPORT_DIAL_SIZE } from './ReportBar';
 import type {
   AtmosphereLayerStyle,
   FillExtrusionLayerStyle,
   HillshadeLayerStyle,
   TerrainLayerStyle,
 } from '@rnmapbox/maps';
-import { GlassView } from '../../components/base/GlassView';
 import { ClosestReportPanel } from './ClosestReportPanel';
 import { formatCompactDistance } from './formatCompactDistance';
 import { PoliceLightBar } from './PoliceLightBar';
 import { ROUTE_OPTION_COLORS } from './routeOptionPresentation';
 import { Speedometer } from './Speedometer';
+import { scheduledWindowLabel } from '../cruise/scheduledWindowLabel';
+import { formatRelativeTime } from '../formatRelativeTime';
 
 /**
  * @rnmapbox/maps throws at *import time* if its native module isn't
@@ -88,9 +91,9 @@ const AWARENESS_CIRCLE_SEGMENTS = 48;
  * awareness/nearest views, matching a normal turn-by-turn app's driving
  * view rather than this app's usual wide situational-awareness framing. */
 const NAVIGATING_ZOOM = 17;
-const DRIVER_PUCK_IMAGE = 'shotgun-driver-car';
-// Raster of driverCarGlyph's SVG (teal accent, charcoal glass) at 1x/2x/3x.
-const DRIVER_PUCK_SOURCE = require('../../../assets/driver-car.png');
+const DRIVER_PUCK_IMAGE = 'shotgun-driver-arrow';
+// Raster of driverArrowGlyph's SVG (teal arrow, white edge, teal halo) at 1x/2x/3x.
+const DRIVER_PUCK_SOURCE = require('../../../assets/driver-arrow.png');
 /**
  * §7 Navigate personality: the turn-by-turn camera sits lower and more
  * forward-tilted than Cruising's 50 degrees, and keeps the driver anchored
@@ -209,6 +212,9 @@ interface RadarMapProps {
    * clear of it instead of a fixed offset tuned only for the pre-nav
    * control row. */
   navStatusBarHeight?: number;
+  /** Height of DriveScreen's collapsed bottom sheet - the tapped-alert
+   * detail card sits just above it. Defaults to the pre-Stage-8 layout. */
+  sheetPeekHeight?: number;
   /** Absolute y of the bottom edge of DriveScreen's measured top overlay
    * chrome (safe-area inset + panel content, including the ManeuverBanner
    * while navigating). Everything this component anchors to the top edge
@@ -230,6 +236,7 @@ export function RadarMap({
   onSpotlightChange,
   minimal = false,
   navStatusBarHeight = 0,
+  sheetPeekHeight = 100,
   topOverlayBottom = TOP_OVERLAY_FALLBACK,
 }: RadarMapProps) {
   // Start in overview mode: show the driver's travel arrow and the closest
@@ -540,13 +547,19 @@ export function RadarMap({
    */
   const mapViewRef = useRef<ComponentRef<MapboxModule['MapView']> | null>(null);
   const [terrainScale, setTerrainScale] = useState(1);
+  /** Set once the native map has finished loading. Terrain sampling waits
+   * for it: before that, @rnmapbox queues queryTerrainElevation calls in
+   * its own pre-ref loop, which has no catch - a "no elevation data"
+   * rejection there escaped as an uncaught promise (red toast) no matter
+   * what this component chained onto the call. */
+  const [mapLoaded, setMapLoaded] = useState(false);
   /** The scale currently applied to the terrain style - needed to undo
    * the exaggeration baked into queryTerrainElevation's readings. */
   const appliedTerrainScaleRef = useRef(1);
   const lastReliefSampleRef = useRef<{ latitude: number; longitude: number } | null>(null);
   useEffect(() => {
     const view = mapViewRef.current;
-    if (!driverPosition || !view) return;
+    if (!driverPosition || !view || !mapLoaded) return;
     const last = lastReliefSampleRef.current;
     if (
       last &&
@@ -589,7 +602,7 @@ export function RadarMap({
     };
     // Keyed on position primitives; driverPosition is a new object each fix.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [driverPosition?.latitude, driverPosition?.longitude]);
+  }, [driverPosition?.latitude, driverPosition?.longitude, mapLoaded]);
 
   /** Terrain style with the measured local-relief scale folded in - a new
    * object only when the scale actually changes (same prop-reference
@@ -930,10 +943,9 @@ export function RadarMap({
       })
     : null;
   const focusLabel = focusLocation
-    ? [focusLocation.street, focusLocation.area, `${focusLocation.direction}bound`]
+    ? [focusLocation.street, focusLocation.area, `${capitalize(focusLocation.direction)}bound`]
         .filter((part): part is string => Boolean(part))
         .join(' · ')
-        .toUpperCase()
     : null;
 
   return (
@@ -950,6 +962,10 @@ export function RadarMap({
           : { styleJSON: MAP_STYLE_JSON })}
         compassEnabled={false}
         scaleBarEnabled={false}
+        onDidFinishLoadingMap={() => {
+          console.log('[map] native map loaded - terrain sampling enabled');
+          setMapLoaded(true);
+        }}
         // Mapbox's ToS require the logo + attribution control on any map
         // using their data/styling - leave both at their (enabled) default.
         //
@@ -1140,30 +1156,37 @@ export function RadarMap({
       </Mapbox.MapView>
 
       {selectedAlert ? (
-        <GlassView intensity={45} dim={0.5} style={[styles.alertDetailCard, navStatusBarHeight > 0 && { bottom: 112 + navStatusBarHeight + 10 }]}>
-          <Text style={styles.alertDetailEyebrow}>REPORTED {Math.max(0, Math.round(ageMinutesOf(selectedAlert, now)))} MIN AGO</Text>
-          <Text style={styles.alertDetailTitle}>{alertTypeMeta(selectedAlert.type, selectedAlert.subtype).label.toUpperCase()}</Text>
-          <Text style={styles.alertDetailMeta}>{resolveAreaName(selectedAlert) ?? ([selectedAlert.street, selectedAlert.city].filter(Boolean).join(' · ') || 'LOCATION ATTACHED')}</Text>
-          <Pressable style={styles.alertDetailClose} onPress={() => setSelectedAlert(null)} accessibilityRole="button" accessibilityLabel="Close report details">
-            <Text style={styles.alertDetailCloseText}>×</Text>
-          </Pressable>
-        </GlassView>
+        <SelectedAlertCard
+          alert={selectedAlert}
+          nowMs={now}
+          // Sits above the report button (bottom-right, same peek offset)
+          // so neither covers the other's tap target.
+          bottom={
+            sheetPeekHeight +
+            spacing.sm +
+            REPORT_DIAL_SIZE +
+            spacing.md +
+            (navStatusBarHeight > 0 ? navStatusBarHeight + spacing.compact : 0)
+          }
+          onClose={() => setSelectedAlert(null)}
+        />
       ) : null}
 
       {showRangeOnMap && !displayFocus ? (
-        <GlassView intensity={35} dim={0.45} style={[styles.rangeLabelBadge, { top: topClearance }]} pointerEvents="none">
-          <Text style={styles.rangeLabelText}>
-            {formatCompactDistance(announceDistanceMeters).replace(/km$/, ' KM').replace(/m$/, ' M')} NOTIFICATION AREA
-          </Text>
-        </GlassView>
+        <View style={[styles.rangeLabelBadge, { top: topClearance }]} pointerEvents="none">
+          <View style={styles.rangeLabelDot} />
+          <Text style={styles.rangeLabelText}>{formatCompactDistance(announceDistanceMeters)} alert range</Text>
+        </View>
       ) : null}
 
-      {/* The paired speed sign (design reference Im52.png): a left-edge
-          capsule, vertically centred near the driver rather than parked
-          in a bottom corner. Read-only - never eats a map gesture. */}
-      <View style={[styles.speedSignWrap, { left: spacing.sm + insets.left }]} pointerEvents="none">
-        <Speedometer />
-      </View>
+      {/* Speed roundel: Navigate only. Cruise drops it (owner, 29 Nov
+          2026) - the car already shows speed, and on Cruise it sat over
+          the tapped-alert card. Read-only - never eats a map gesture. */}
+      {isNavigating ? (
+        <View style={[styles.speedSignWrap, { left: spacing.sm + insets.left }]} pointerEvents="none">
+          <Speedometer />
+        </View>
+      ) : null}
 
       <View
         style={[
@@ -1194,12 +1217,12 @@ export function RadarMap({
           }}
           disabled={!driverPosition}
           accessibilityRole="button"
-          accessibilityLabel="RECENTER ON MY LOCATION"
-          accessibilityHint="Centers the map on your current location"
+          accessibilityLabel="Recentre on my location"
+          accessibilityHint="Centres the map on your current location"
         >
-          <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
-            <LocateFixed size={20} strokeWidth={2.2} color={colors.accent} />
-          </GlassView>
+          <View style={styles.controlButton}>
+            <LocateFixed size={22} strokeWidth={2.2} color={colors.accent} />
+          </View>
         </Pressable>
         <Pressable
           style={styles.zoomButton}
@@ -1217,13 +1240,12 @@ export function RadarMap({
             }
           }}
           accessibilityRole="button"
-          accessibilityLabel="ZOOM IN"
+          accessibilityLabel="Zoom in"
           accessibilityHint="Increases the map zoom by one level"
         >
-          <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
-            <Text style={styles.zoomButtonGlyph}>+</Text>
-            <Text style={styles.zoomButtonLabel}>IN</Text>
-          </GlassView>
+          <View style={styles.controlButton}>
+            <Plus size={22} strokeWidth={2.2} color={colors.textPrimary} />
+          </View>
         </Pressable>
         <Pressable
           style={styles.zoomButton}
@@ -1238,25 +1260,19 @@ export function RadarMap({
             }
           }}
           accessibilityRole="button"
-          accessibilityLabel="ZOOM OUT"
+          accessibilityLabel="Zoom out"
           accessibilityHint="Decreases the map zoom by one level"
         >
-          <GlassView intensity={35} dim={0.45} style={styles.controlGlass}>
-            <Text style={styles.zoomButtonGlyph}>−</Text>
-            <Text style={styles.zoomButtonLabel}>OUT</Text>
-          </GlassView>
+          <View style={styles.controlButton}>
+            <Minus size={22} strokeWidth={2.2} color={colors.textPrimary} />
+          </View>
         </Pressable>
       </View>
 
       {displayFocus ? (
-        <GlassView intensity={35} dim={0.45} style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
-          <Text style={styles.headingChipText}>
-            {focusLabel ??
-              `${compassDirection(driverHeadingDeg).toUpperCase()}BOUND${
-                headingStreet ? ` · ${headingStreet.toUpperCase()}` : ''
-              }`}
-          </Text>
-        </GlassView>
+        <View style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
+          <Text style={styles.headingChipText}>{focusLabel ?? headingLabel(driverHeadingDeg, headingStreet)}</Text>
+        </View>
       ) : isNavigating && activeRoute ? (
         // The next-turn banner itself lives in DriveScreen's top overlay
         // panel now (flow layout in the ModeSwitch's slot) - nothing
@@ -1273,14 +1289,73 @@ export function RadarMap({
           onLayout={(event) => setFocusPanelHeight(event.nativeEvent.layout.height)}
         />
       ) : (
-        <GlassView intensity={35} dim={0.45} style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
-          <Text style={styles.headingChipText}>
-            {`${compassDirection(driverHeadingDeg).toUpperCase()}BOUND${
-              headingStreet ? ` · ${headingStreet.toUpperCase()}` : ''
-            }`}
-          </Text>
-        </GlassView>
+        <View style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
+          <Text style={styles.headingChipText}>{headingLabel(driverHeadingDeg, headingStreet)}</Text>
+        </View>
       )}
+    </View>
+  );
+}
+
+function capitalize(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** "Northbound · Main North Rd" - the heading chip, sentence case (Stage 8). */
+function headingLabel(headingDeg: number, street: string | null | undefined): string {
+  const direction = `${capitalize(compassDirection(headingDeg))}bound`;
+  return street ? `${direction} · ${street}` : direction;
+}
+
+/**
+ * Stage 8 tapped-alert card: the "Ahead of you" row's tinted glyph tile
+ * and sentence-case type, the when-line ("All day today" for a police
+ * notice, "12 min ago" for a report) and the place. Round close button
+ * with a full touch target.
+ */
+function SelectedAlertCard({
+  alert,
+  nowMs,
+  bottom,
+  onClose,
+}: {
+  alert: WazeAlert;
+  nowMs: number;
+  bottom: number;
+  onClose: () => void;
+}) {
+  const category = wazeTypeToAlertFilter(alert.type);
+  const visual = category ? alertVisual(category) : null;
+  // A police notice is a whole-day listing, not a sighting - its "start"
+  // is local midnight, so an age would mislead.
+  const when =
+    scheduledWindowLabel(alert, nowMs) ??
+    (Number.isFinite(Date.parse(alert.publish_datetime_utc))
+      ? formatRelativeTime(Date.parse(alert.publish_datetime_utc), nowMs)
+      : `${Math.max(0, Math.round(ageMinutesOf(alert, nowMs)))}m ago`);
+  const place = resolveAreaName(alert) ?? ([alert.street, alert.city].filter(Boolean).join(' · ') || null);
+  const title = alertTypeMeta(alert.type, alert.subtype).label;
+  return (
+    <View style={[styles.alertDetailCard, visual ? { borderColor: visual.color } : null, { bottom }]}>
+      <View style={[styles.alertDetailTile, { backgroundColor: visual?.tint ?? colors.surfaceInset }]}>
+        {visual ? <visual.Icon size={20} strokeWidth={2.2} color={visual.color} /> : null}
+      </View>
+      <View style={styles.alertDetailText}>
+        <Text style={styles.alertDetailTitle} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={styles.alertDetailMeta} numberOfLines={2}>
+          {place ? `${when} · ${place}` : when}
+        </Text>
+      </View>
+      <Pressable
+        style={styles.alertDetailClose}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close report details"
+      >
+        <X size={20} strokeWidth={2.2} color={colors.textPrimary} />
+      </Pressable>
     </View>
   );
 }
@@ -1334,9 +1409,8 @@ function AlertMarker({
       : `${baseLabel}, reported by another driver`
     : baseLabel;
 
-  // Shape is the at-a-glance differentiator inside the police family -
-  // all three share coolBlue, so colour alone can't tell them apart at
-  // driving distance: a live sighting keeps the square + light bar it
+  // Shape is the at-a-glance differentiator: police is blue, both camera
+  // kinds are amber (Stage 8), so shape separates them at driving distance: a live sighting keeps the square + light bar it
   // already had, a scheduled mobile-camera window is a rotated tag
   // (temporary, fixed location), and permanent infrastructure is a ring.
   let shape: ReactNode;
@@ -1375,7 +1449,7 @@ function AlertMarker({
       <View style={styles.markerIconBox}>{shape}</View>
       {distanceMeters !== null ? (
         <View style={styles.alertDistanceChip}>
-          <Text style={styles.alertDistanceText}>{formatCompactDistance(distanceMeters).replace(/km$/, ' KM')}</Text>
+          <Text style={styles.alertDistanceText}>{formatCompactDistance(distanceMeters)}</Text>
         </View>
       ) : null}
     </View>
@@ -1448,7 +1522,7 @@ function FixedCameraMarker({
       </View>
       {distanceMeters !== null ? (
         <View style={styles.cameraDistanceChip}>
-          <Text style={styles.alertDistanceText}>{formatCompactDistance(distanceMeters).replace(/km$/, ' KM')}</Text>
+          <Text style={styles.alertDistanceText}>{formatCompactDistance(distanceMeters)}</Text>
         </View>
       ) : null}
     </View>
@@ -1509,15 +1583,16 @@ const styles = StyleSheet.create({
   },
   headingChip: {
     position: 'absolute',
-    // §8 floating chrome: backdrop blur via GlassView.
-    paddingVertical: spacing.xxs,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.sm,
+    // Stage 8 chrome: solid surface pill, like the Cruising status pill.
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    ...shadows.chrome,
   },
   headingChipText: {
-    fontFamily: typography.fontFamily.displayMedium,
-    fontSize: typography.fontSize.eyebrow,
-    letterSpacing: typography.letterSpacing.eyebrow,
+    fontFamily: typography.fontFamily.bodySemibold,
+    fontSize: typography.fontSize.meta,
     color: colors.textPrimary,
   },
   mapControls: {
@@ -1544,17 +1619,26 @@ const styles = StyleSheet.create({
   rangeLabelBadge: {
     position: 'absolute',
     alignSelf: 'center',
-    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: alpha(colors.accent, 0.55),
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    ...shadows.chrome,
+  },
+  rangeLabelDot: {
+    width: sizes.statusDot,
+    height: sizes.statusDot,
+    borderRadius: radii.pill,
+    borderWidth: 2,
+    borderColor: colors.accent,
   },
   rangeLabelText: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.eyebrow,
-    letterSpacing: typography.letterSpacing.eyebrow,
-    color: colors.accent,
+    fontFamily: typography.fontFamily.bodySemibold,
+    fontSize: typography.fontSize.meta,
+    color: colors.textPrimary,
   },
   clusterBadge: {
     position: 'absolute',
@@ -1574,70 +1658,68 @@ const styles = StyleSheet.create({
     color: colors.background,
   },
   alertDetailCard: {
-    position: 'absolute', left: 16, right: 16, bottom: 112,
-    minHeight: 92, padding: spacing.md, paddingRight: spacing.xxl, borderRadius: radii.lg,
-    borderWidth: 1,
+    position: 'absolute',
+    left: spacing.screenPadding,
+    right: spacing.screenPadding,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.xl,
+    borderWidth: 2,
     borderColor: colors.border,
+    backgroundColor: colors.surfaceRaised,
+    ...shadows.card,
   },
-  alertDetailEyebrow: {
-    fontFamily: typography.fontFamily.displayMedium,
-    fontSize: typography.fontSize.eyebrow,
-    letterSpacing: typography.letterSpacing.eyebrow,
-    color: colors.accent,
+  alertDetailTile: {
+    width: sizes.tileSm + spacing.xs,
+    height: sizes.tileSm + spacing.xs,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertDetailText: {
+    flex: 1,
+    gap: spacing.xxs,
   },
   alertDetailTitle: {
-    marginTop: spacing.xxs,
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.title,
+    fontFamily: typography.fontFamily.heavy,
+    fontSize: typography.fontSize.sheetTitle,
     color: colors.textPrimary,
   },
   alertDetailMeta: {
-    marginTop: spacing.xxs,
     fontFamily: typography.fontFamily.body,
-    fontSize: typography.fontSize.caption,
-    color: colors.textSecondary,
+    fontSize: typography.fontSize.meta,
+    color: colors.textTertiary,
   },
   alertDetailClose: {
-    position: 'absolute', right: spacing.xs, top: spacing.xs, width: 36, height: 36,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  alertDetailCloseText: {
-    fontFamily: typography.fontFamily.bodyMedium,
-    fontSize: typography.fontSize.title,
-    color: colors.textMuted,
+    width: sizes.button - spacing.xxs,
+    height: sizes.button - spacing.xxs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceTrack,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   recenterButton: {
-    width: 44,
-    height: 44,
+    width: sizes.button,
+    height: sizes.button,
   },
   recenterButtonDisabled: {
     opacity: 1,
   },
   zoomButton: {
-    width: 44,
-    height: 44,
+    width: sizes.button,
+    height: sizes.button,
   },
-  controlGlass: {
+  /** Stage 8 round chrome button - same surface + shadow as the mute and
+   * settings buttons beside the Cruising pill. */
+  controlButton: {
     flex: 1,
     borderRadius: radii.pill,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    // §8 floating chrome: backdrop blur + soft border (see GlassView).
-    borderWidth: 1,
-    borderColor: alpha(colors.accent, 0.45),
-  },
-  zoomButtonGlyph: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.title,
-    lineHeight: 16,
-    color: colors.accent,
-  },
-  zoomButtonLabel: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.eyebrow,
-    lineHeight: 10,
-    letterSpacing: typography.letterSpacing.tight,
-    color: colors.accent,
+    ...shadows.chrome,
   },
   alertMarker: {
     // Chips must centre on the icon: a wider chip widening the frame on
@@ -1672,14 +1754,14 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.coolBlue,
+    backgroundColor: colors.camera,
     transform: [{ rotate: '45deg' }],
   },
   cameraGlyph: {
     fontFamily: typography.fontFamily.display,
     fontSize: typography.fontSize.body,
     lineHeight: 15,
-    color: colors.white,
+    color: colors.onCaution,
     transform: [{ rotate: '-45deg' }],
   },
   cameraRing: {
@@ -1687,10 +1769,10 @@ const styles = StyleSheet.create({
     height: CAMERA_RING_SIZE,
     borderRadius: CAMERA_RING_SIZE / 2,
     borderWidth: CAMERA_RING_BORDER,
-    borderColor: colors.coolBlue,
+    borderColor: colors.camera,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: alpha(colors.coolBlue, 0.25),
+    backgroundColor: alpha(colors.camera, 0.25),
   },
   cameraRingGlyph: {
     fontFamily: typography.fontFamily.display,
@@ -1729,14 +1811,14 @@ const styles = StyleSheet.create({
     height: MARKER_CHIP_H,
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
-    borderRadius: radii.sm,
+    borderRadius: radii.pill,
     backgroundColor: colors.surface,
   },
   alertDistanceText: {
-    fontFamily: typography.fontFamily.displayMedium,
-    fontSize: typography.fontSize.eyebrow,
-    letterSpacing: typography.letterSpacing.tight,
+    fontFamily: typography.fontFamily.bodyBold,
+    fontSize: typography.fontSize.caption,
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   cameraMarker: {
     alignItems: 'center',

@@ -32,6 +32,9 @@ jest.mock('../../store/useTripStore', () => ({
     getState: () => ({
       pushAnnouncement,
       setOffline,
+      // Poll-mode mirror for the status pill (feedState.ts) - not under test here.
+      pollMode: null,
+      setPollMode: () => {},
       setBannerMessage,
       setDriverPosition,
       setVisibleAlerts,
