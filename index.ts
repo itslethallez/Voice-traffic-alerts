@@ -12,8 +12,6 @@ import './src/background/locationTask';
 import './src/banner/nativeBanner';
 // Same for the Riding shotgun strip over the nav app (Android overlay).
 import './src/overlay/nativeRideOverlay';
-// Dev-only drive-test aid (EXPO_PUBLIC_BANNER_DEMO=1): replays the live alert card.
-import './src/dev/alertCardDemo';
 
 import App from './App';
 
