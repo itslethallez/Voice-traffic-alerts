@@ -24,6 +24,13 @@ describe('corridorAlertToWazeAlert', () => {
     expect(alert!.type).toBe('POLICE');
   });
 
+  it('carries the window end only for a police notice (whole-day schedule)', () => {
+    expect(corridorAlertToWazeAlert({ ...ROW, type: 'mobile_camera', source: 'police_notice' })!.scheduled_until_utc).toBe(
+      ROW.expires_at
+    );
+    expect(corridorAlertToWazeAlert(ROW)!.scheduled_until_utc).toBeNull();
+  });
+
   it('maps every normalized type, keeping the camera types distinct from POLICE', () => {
     const expected: Record<string, string> = {
       police: 'POLICE',

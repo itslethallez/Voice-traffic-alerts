@@ -42,14 +42,15 @@ describe('simplified map-first UI contract', () => {
     expect(map).toContain('CRUISING_PITCH = 50');
     expect(map).toContain('pitch={isNavigating ? NAVIGATING_PITCH : CRUISING_PITCH}');
     expect(map).not.toContain('pitch={50}');
-    expect(map).toContain('ZOOM IN');
-    expect(map).toContain('ZOOM OUT');
-    expect(map).toContain('RECENTER ON MY LOCATION');
+    expect(map).toContain('Zoom in');
+    expect(map).toContain('Zoom out');
+    expect(map).toContain('Recentre on my location');
     // The notification-range ring is driven by the persisted SHOW RANGE
     // ON MAP setting (Settings > RANGE), not a Drive-screen button token.
     expect(map).toContain('showRangeOnMap');
     expect(map).not.toContain('rangeToggleToken');
-    expect(map).toContain('<Speedometer />');
+    // Speed roundel is Navigate-only - Cruise has none.
+    expect(map).toMatch(/\{isNavigating \? \(\s*<View style=\{\[styles\.speedSignWrap/);
     expect(map).not.toContain('mapModeControl');
     // Base map is the bundled "Shotgun Night" style (decluttered +
     // repaletted navigation-night-v1) unless a Studio URL overrides it.
@@ -61,15 +62,15 @@ describe('simplified map-first UI contract', () => {
     expect(webMap).toContain('LIVE WEB MAP');
     expect(webMap).toContain('mapVisibleAlerts');
     expect(webMap).toContain('accessibilityLabel');
-    expect(webMap).toContain('<Speedometer />');
+    expect(webMap).toMatch(/\{isNavigating \? \(\s*<View style=\{\[styles\.speedSignWrap/);
 
     // The moved controls' new home: Settings carries both the mute toggle
-    // (SPEAK THESE > MUTE EVERYTHING) and the range-ring switch (RANGE >
-    // SHOW RANGE ON MAP), so removing the map buttons orphans nothing.
+    // (Spoken alerts > Mute everything) and the range-ring switch (Alert
+    // distance > Show range on map), so removing the map buttons orphans nothing.
     const settings = source('src/screens/SettingsScreen.tsx');
-    expect(settings).toContain('MUTE EVERYTHING');
+    expect(settings).toContain('Mute everything');
     expect(settings).toContain('toggleMasterMute');
-    expect(settings).toContain('SHOW RANGE ON MAP');
+    expect(settings).toContain('Show range on map');
     expect(settings).toContain('toggleRangeOnMap');
   });
 

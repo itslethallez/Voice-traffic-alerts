@@ -52,6 +52,11 @@ export interface WazeAlert {
   provider_id?: string | null;
   comments: WazeAlertComment[];
   num_comments: number;
+  /** Set only on a published police notice (backend source police_notice):
+   * the end of its listed window. Notices list whole days, never times, so
+   * the UI says "All day today" for these instead of a misleading
+   * "reported X ago" read from the window's start. Never set on Waze data. */
+  scheduled_until_utc?: string | null;
 }
 
 export interface WazeJam {

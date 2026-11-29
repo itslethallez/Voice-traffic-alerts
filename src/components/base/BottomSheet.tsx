@@ -1,4 +1,4 @@
-import { useRef, type PropsWithChildren, type ReactNode } from 'react';
+import { useEffect, useRef, type PropsWithChildren, type ReactNode } from 'react';
 import {
   Animated,
   Dimensions,
@@ -27,6 +27,10 @@ export interface BottomSheetProps {
    * zone so the header itself is draggable. */
   header?: ReactNode;
   initialSnap?: SheetSnap;
+  /** Optional controlled snap: when this changes, the sheet animates to it
+   * (e.g. the screen collapses the list after a row is tapped so the map
+   * can show that item). Drags still work and report via onSnapChange. */
+  snap?: SheetSnap;
   onSnapChange?: (snap: SheetSnap) => void;
   style?: StyleProp<ViewStyle>;
 }
@@ -48,6 +52,7 @@ export function BottomSheet({
   expandedHeight = Math.round(WINDOW_HEIGHT * 0.62),
   header,
   initialSnap = 'collapsed',
+  snap,
   onSnapChange,
   style,
   children,
@@ -62,6 +67,28 @@ export function BottomSheet({
   const snapRef = useRef(initialSnap);
   const onSnapChangeRef = useRef(onSnapChange);
   onSnapChangeRef.current = onSnapChange;
+
+  const animateTo = (next: SheetSnap) => {
+    const target = next === 'expanded' ? 0 : collapsedYRef.current;
+    currentY.current = target;
+    Animated.spring(translateY, {
+      toValue: target,
+      useNativeDriver: true,
+      damping: 22,
+      stiffness: 220,
+      mass: 0.9,
+    }).start();
+    if (snapRef.current !== next) {
+      snapRef.current = next;
+      onSnapChangeRef.current?.(next);
+    }
+  };
+  const animateToRef = useRef(animateTo);
+  animateToRef.current = animateTo;
+
+  useEffect(() => {
+    if (snap && snap !== snapRef.current) animateToRef.current(snap);
+  }, [snap]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -86,19 +113,7 @@ export function BottomSheet({
         else if (gesture.vy > FLING_VELOCITY) snap = 'collapsed';
         else snap = projected < collapsedYRef.current / 2 ? 'expanded' : 'collapsed';
 
-        const target = snap === 'expanded' ? 0 : collapsedYRef.current;
-        currentY.current = target;
-        Animated.spring(translateY, {
-          toValue: target,
-          useNativeDriver: true,
-          damping: 22,
-          stiffness: 220,
-          mass: 0.9,
-        }).start();
-        if (snapRef.current !== snap) {
-          snapRef.current = snap;
-          onSnapChangeRef.current?.(snap);
-        }
+        animateToRef.current(snap);
       },
     })
   ).current;

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CarFront, Navigation2, Siren, TrafficCone, TriangleAlert, type LucideIcon } from 'lucide-react-native';
+import { CarFront, Megaphone, Siren, TrafficCone, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { useTripStore, type ManualReportCategory } from '../../store/useTripStore';
-import { GlassView } from '../../components/base/GlassView';
-import { alpha, colors, spacing, typography } from '../../theme/tokens';
+import { colors, shadows, spacing, typography } from '../../theme/tokens';
 
 const ICON_SIZE = 22;
 const ICON_STROKE_WIDTH = 2;
@@ -11,7 +10,7 @@ const ICON_STROKE_WIDTH = 2;
  * map's bottom-right, just above the sheet - ~14% of the mockup screen's
  * width, well under the old 112px dial. Fixed size so it can't grow on
  * tablets. */
-const REPORT_DIAL_SIZE = 64;
+export const REPORT_DIAL_SIZE = 64;
 const CATEGORY_BUTTON_SIZE = 56;
 
 /** How long a just-filed cell offers UNDO before reverting to its resting
@@ -121,22 +120,16 @@ export function ReportBar() {
         }
         accessibilityState={{ expanded }}
       >
-        <GlassView
-          intensity={40}
-          dim={isPending ? 0 : 0.45}
-          style={[styles.dialGlass, expanded && styles.dialExpanded, isPending && styles.dialPending]}
-        >
+        {/* Stage 8: solid round chrome like the mute/settings buttons. A
+            megaphone reads as "report" - the old filled arrow read as
+            navigation. */}
+        <View style={[styles.dialGlass, expanded && styles.dialExpanded, isPending && styles.dialPending]}>
           {isPending ? (
-            <Text style={[styles.dialLabel, styles.dialLabelOnAccent]}>UNDO</Text>
+            <Text style={[styles.dialLabel, styles.dialLabelOnAccent]}>Undo</Text>
           ) : (
-            <Navigation2
-              size={24}
-              strokeWidth={2.2}
-              color={colors.textPrimary}
-              fill={colors.textPrimary}
-            />
+            <Megaphone size={24} strokeWidth={2.2} color={colors.textPrimary} />
           )}
-        </GlassView>
+        </View>
       </Pressable>
     </View>
   );
@@ -151,12 +144,12 @@ function CategoryButton({ def, onPress }: { def: ReportCellDef; onPress: () => v
       accessibilityRole="button"
       accessibilityLabel={`Report ${def.label.toLowerCase()}`}
     >
-      <GlassView intensity={40} dim={0.45} style={styles.categoryButtonGlass}>
+      <View style={styles.categoryButtonGlass}>
         <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE_WIDTH} color={def.stroke} />
         <Text style={styles.categoryLabel} numberOfLines={1}>
-          {def.label}
+          {def.label.charAt(0) + def.label.slice(1).toLowerCase()}
         </Text>
-      </GlassView>
+      </View>
     </Pressable>
   );
 }
@@ -176,28 +169,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xxs,
-    // §8 floating chrome: backdrop blur + soft border (see GlassView).
-    // The mockup's FAB ring is a neutral cool-grey ring (sampled
-    // ~#616E7A off Im140.png), not a teal accent - this is painted
-    // chrome, not a selected/focused control.
-    borderWidth: 1,
-    borderColor: alpha(colors.textPrimary, 0.35),
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    ...shadows.chrome,
   },
   dialExpanded: {
-    borderColor: colors.coolBlue,
+    borderColor: colors.accent,
   },
   dialPending: {
     backgroundColor: colors.accent,
     borderColor: colors.accent,
   },
   dialLabel: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.caption,
-    letterSpacing: typography.letterSpacing.tight,
+    fontFamily: typography.fontFamily.heavy,
+    fontSize: typography.fontSize.label,
     color: colors.textPrimary,
   },
   dialLabelOnAccent: {
-    color: colors.charcoal,
+    color: colors.onAccent,
   },
   fanOut: {
     alignItems: 'center',
@@ -214,13 +204,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xxs,
-    borderWidth: 1,
-    borderColor: alpha(colors.accent, 0.4),
+    backgroundColor: colors.surface,
+    ...shadows.chrome,
   },
   categoryLabel: {
-    fontFamily: typography.fontFamily.displayMedium,
+    fontFamily: typography.fontFamily.bodySemibold,
     fontSize: typography.fontSize.eyebrow,
-    letterSpacing: typography.letterSpacing.tight,
     color: colors.textPrimary,
   },
 });

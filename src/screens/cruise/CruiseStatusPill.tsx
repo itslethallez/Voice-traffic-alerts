@@ -2,9 +2,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Settings as SettingsIcon, Volume2, VolumeX } from 'lucide-react-native';
 import { Column, Row } from '../../components/base/Layout';
 import { colors, radii, shadows, sizes, spacing, typography } from '../../theme/tokens';
+import type { FeedState } from './feedState';
 
-/** How fresh the alert feed is - drives the dot and the subline. */
-export type FeedState = 'live' | 'stale' | 'offline';
+export type { FeedState } from './feedState';
 
 export interface CruiseStatusPillProps {
   feedState: FeedState;
@@ -21,6 +21,7 @@ export interface CruiseStatusPillProps {
 const DOT_COLOR: Record<FeedState, string> = {
   live: colors.accent,
   stale: colors.caution,
+  paused: colors.caution,
   offline: colors.critical,
 };
 
@@ -46,7 +47,10 @@ export function CruiseStatusPill({
       ? 'Offline - alerts may be out of date'
       : feedState === 'stale'
         ? `Alerts not updating · ${lastUpdateLabel ?? 'a while ago'}`
-        : `Watching ${formatKm(watchingKm)} around you`;
+        : feedState === 'paused'
+          ? // Still disclosed: alerts are as old as the last fetch.
+            `Paused while parked · updated ${lastUpdateLabel ?? 'a while ago'}`
+          : `Watching ${formatKm(watchingKm)} around you`;
   const title = muted ? 'Cruising · voice off' : 'Cruising';
 
   return (

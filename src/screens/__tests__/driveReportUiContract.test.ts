@@ -89,8 +89,8 @@ describe('Drive report UI contract', () => {
     const webMap = source('src/screens/radar/RadarMap.web.tsx');
 
     for (const map of [nativeMap, webMap]) {
-      expect(map).toContain('RECENTER ON MY LOCATION');
-      expect(map).toContain('Centers the map on your current location');
+      expect(map).toContain('Recentre on my location');
+      expect(map).toContain('Centres the map on your current location');
       expect(map).toContain('recenterButton');
       expect(map).toContain('disabled={!driverPosition}');
       expect(map).toMatch(/mapControls:\s*\{[\s\S]*?flexDirection: 'column',/);
@@ -110,7 +110,9 @@ describe('Drive report UI contract', () => {
     expect(drive).not.toContain('<Speedometer');
     expect(drive).not.toContain('utilityButton');
     expect(reportBar).toContain('const REPORT_DIAL_SIZE = 64;');
-    expect(reportBar).toContain('Navigation2');
+    // Stage 8: a megaphone (report), not the old filled arrow that read
+    // as a navigation control.
+    expect(reportBar).toContain('Megaphone');
     expect(reportBar).not.toContain('REPORT</Text>');
 
     // Stage 8 roundel: current speed with "km/h · limit" beneath - the
@@ -136,10 +138,14 @@ describe('Drive report UI contract', () => {
   it('keeps the map controls at least 44dp tall', () => {
     const nativeMap = source('src/screens/radar/RadarMap.tsx');
     const webMap = source('src/screens/radar/RadarMap.web.tsx');
+    const tokens = source('src/theme/tokens.ts');
 
+    // Stage 8 sizes them from the token (48), which must stay >= 44.
+    const button = Number(/button: (\d+),/.exec(tokens)?.[1]);
+    expect(button).toBeGreaterThanOrEqual(44);
     for (const map of [nativeMap, webMap]) {
-      expect(map).toMatch(/recenterButton:\s*\{[\s\S]*?width: 44,\s*height: 44,/);
-      expect(map).toMatch(/zoomButton:\s*\{[\s\S]*?width: 44,\s*height: 44,/);
+      expect(map).toMatch(/recenterButton:\s*\{[\s\S]*?width: sizes\.button,\s*height: sizes\.button,/);
+      expect(map).toMatch(/zoomButton:\s*\{[\s\S]*?width: sizes\.button,\s*height: sizes\.button,/);
     }
   });
 });

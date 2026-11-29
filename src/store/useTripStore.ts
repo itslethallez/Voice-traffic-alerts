@@ -1,3 +1,4 @@
+import type { PollReason } from '../engine/types';
 import { create } from 'zustand';
 import { confirmManualReport, deleteManualReport, submitManualReport } from '../api/backend/client';
 import type { ManualReportCategory } from '../api/backend/types';
@@ -113,6 +114,11 @@ export interface NearbyReport {
  */
 interface TripStoreState {
   isOffline: boolean;
+  /** What the poll planner last decided - 'stationary' polls every 5 min,
+   * 'paused' (parked 15+ min) stops polling until the car moves. The status
+   * pill reads it so a deliberate pause is disclosed as a pause, not as a
+   * broken feed. Null before the first plan. */
+  pollMode: PollReason | null;
   /** Small one-line banner slot - the rate-limit notice (Step 9) or the
    * background-location-off notice (Step 8) share this single slot,
    * since only one is likely to be relevant at a time and the spec asks
@@ -180,6 +186,7 @@ interface TripStoreState {
    * backend would no-op it too, but this also skips the pointless request). */
   confirmNearbyReport: (id: string) => void;
   setOffline: (offline: boolean) => void;
+  setPollMode: (mode: PollReason) => void;
   setBannerMessage: (message: string | null) => void;
   setLocationError: (message: string | null) => void;
   setDriverPosition: (position: GeoPoint, headingDeg: number, speedKmh: number) => void;
@@ -191,6 +198,7 @@ interface TripStoreState {
 
 export const useTripStore = create<TripStoreState>((set, get) => ({
   isOffline: false,
+  pollMode: null,
   bannerMessage: null,
   locationError: null,
   recentAnnouncements: [],
@@ -378,6 +386,9 @@ export const useTripStore = create<TripStoreState>((set, get) => ({
     })();
   },
   setOffline: (offline) => set({ isOffline: offline }),
+  setPollMode: (mode) => {
+    if (get().pollMode !== mode) set({ pollMode: mode });
+  },
   setBannerMessage: (message) => set({ bannerMessage: message }),
   setLocationError: (message) => set({ locationError: message }),
   setDriverPosition: (position, headingDeg, speedKmh) =>

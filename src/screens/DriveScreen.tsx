@@ -32,8 +32,10 @@ import { alpha, colors, radii, shadows, sizes, spacing, typography } from '../th
 import { formatRelativeTime } from './formatRelativeTime';
 import { AheadRow } from './cruise/AheadRow';
 import { alertSourceLabel } from './cruise/alertVisual';
-import { CruiseStatusPill, type FeedState } from './cruise/CruiseStatusPill';
+import { CruiseStatusPill } from './cruise/CruiseStatusPill';
+import { feedStateFor, type FeedState } from './cruise/feedState';
 import { LiveAlertCard } from './cruise/LiveAlertCard';
+import { scheduledWindowLabel } from './cruise/scheduledWindowLabel';
 import { ManeuverBanner } from './radar/ManeuverBanner';
 import { NavigationStatusBar } from './radar/NavigationStatusBar';
 import { RadarMap } from './radar/RadarMap';
@@ -42,9 +44,6 @@ import { RouteOptionsPanel } from './radar/RouteOptionsPanel';
 
 const ANNOUNCEMENT_CARD_TIMEOUT_MS = 20_000;
 
-/** The feed polls every 15-30s; no successful fetch for this long is
- * disclosed as "not updating" (CLAUDE.md: silence never reads as clear). */
-const FEED_STALE_AFTER_MS = 3 * 60_000;
 
 /** Rows visible in the collapsed sheet - the mockup's peek shows the two
  * nearest things, never a row sliced at the edge. */
@@ -88,7 +87,11 @@ function rowTitle(alert: WazeAlert, filterCategory: AlertFilterCategory): string
   return place ? `${kind} · ${place}` : kind;
 }
 
+/** "12m ago" for a report; "All day today" for a published police notice,
+ * whose start time is only the listing's date, not a sighting. */
 function alertAge(alert: WazeAlert, nowMs: number): string {
+  const scheduled = scheduledWindowLabel(alert, nowMs);
+  if (scheduled) return scheduled;
   const atMs = Date.parse(alert.publish_datetime_utc);
   return Number.isFinite(atMs) ? formatRelativeTime(atMs, nowMs) : 'recently';
 }
@@ -127,6 +130,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const isOffline = useTripStore((state) => state.isOffline);
   const bannerMessage = useTripStore((state) => state.bannerMessage);
   const alertsFetchedAtMs = useTripStore((state) => state.alertsFetchedAtMs);
+  const pollMode = useTripStore((state) => state.pollMode);
   const latestAnnouncement = useTripStore((state) => state.recentAnnouncements[0] ?? null);
   const alertTypeFilters = useSettingsStore((state) => state.alertTypeFilters);
   const toggleAlertTypeFilter = useSettingsStore((state) => state.toggleAlertTypeFilter);
@@ -207,11 +211,12 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
     return items;
   }, [visibleAlerts, manualReports, nearbyReports, driverPosition, now, announceDistanceMeters, alertTypeFilters]);
 
-  const feedState: FeedState = isOffline
-    ? 'offline'
-    : alertsFetchedAtMs !== null && now - alertsFetchedAtMs > FEED_STALE_AFTER_MS
-      ? 'stale'
-      : 'live';
+  const feedState: FeedState = feedStateFor({
+    isOffline,
+    fetchedAtMs: alertsFetchedAtMs,
+    pollMode,
+    nowMs: now,
+  });
 
   const liveCard = useMemo(() => {
     if (!latestAnnouncement || dismissedAnnouncementKey === latestAnnouncementKey) return null;
@@ -241,7 +246,13 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
       title={rowTitle(item.alert, item.filterCategory)}
       subtitle={`${alertAge(item.alert, now)} · ${alertSourceLabel(item.alert, item.filterCategory)}`}
       distanceMeters={item.distanceMeters}
-      onPress={() => onFocusAlert?.(item.alert)}
+      onPress={() => {
+        // Drop the list back to its peek so the map can show the hazard -
+        // an expanded sheet covers most of the screen.
+        console.log(`[map] ahead row tapped id=${item.alert.alert_id} - collapsing sheet`);
+        setSheetSnap('collapsed');
+        onFocusAlert?.(item.alert);
+      }}
     />
   );
 
@@ -262,7 +273,9 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
       ? "Offline - can't check what's ahead right now."
       : feedState === 'stale'
         ? "Alerts aren't updating - this list may be out of date."
-        : 'Nothing reported in your range right now.';
+        : feedState === 'paused'
+          ? 'Paused while parked - this list updates when you move.'
+          : 'Nothing reported in your range right now.';
 
   return (
     <ScreenContainer padded={false} edges={[]}>
@@ -354,6 +367,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
 
           <BottomSheet
             peekHeight={peekHeight}
+            snap={sheetSnap}
             onSnapChange={setSheetSnap}
             header={
               <Row justify="space-between" align="baseline">
