@@ -81,6 +81,7 @@ import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
+import { simulatedRideAlerts } from '../dev/rideSimulation';
 import { feedStateFor } from '../screens/cruise/feedState';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
@@ -593,6 +594,9 @@ const BRIEFING_SUBURB_WAIT_MS = 1500;
  * targets, so a camera or police report on a nearby-but-off-route street
  * doesn't warn mid-navigation.
  */
+/** Cameras this close together are one site for warning purposes. */
+const COLOCATED_CAMERA_M = 80;
+
 async function checkSpeedCameraWarning(
   driver: DriverState,
   nowMs: number,
@@ -658,9 +662,20 @@ async function checkSpeedCameraWarning(
     // permanently silence it for the rest of the trip. Leaving the
     // checkpoint unmarked lets selectSpeedCameraWarning() offer it again on
     // the next GPS update instead.
-    const fired = speedWarningFiredCheckpoints.get(warning.target.id) ?? new Set<SpeedWarningCheckpoint>();
-    fired.add(warning.checkpoint);
-    speedWarningFiredCheckpoints.set(warning.target.id, fired);
+    // One warning covers every camera at that spot: SAPOL lists some sites
+    // once per direction (e.g. sapol-113 / sapol-119 at the same corner),
+    // which otherwise said the same sentence twice back to back.
+    const markFired = (id: string) => {
+      const fired = speedWarningFiredCheckpoints.get(id) ?? new Set<SpeedWarningCheckpoint>();
+      fired.add(warning.checkpoint);
+      speedWarningFiredCheckpoints.set(id, fired);
+    };
+    markFired(warning.target.id);
+    for (const camera of cameras) {
+      if (camera.id !== warning.target.id && haversineDistance(camera.position, warning.target.position) <= COLOCATED_CAMERA_M) {
+        markFired(camera.id);
+      }
+    }
   } catch (error) {
     console.warn(`[speech] speed camera warning TTS failed for ${warning.target.id}`, error);
   }
@@ -705,7 +720,7 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
     ? { polyline: remainingRoutePolyline, corridorMeters: NAV_ROUTE_CORRIDOR_METERS }
     : undefined;
 
-  const announceableSource = [...alertsCache.alerts, ...corridorAlerts];
+  const announceableSource = [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)];
   const radiusFor = alertDistanceFor(settings.alertDistance);
   // Road matching (road/roadContextRuntime.ts) decides ahead / nearby /
   // behind. Pre-select with its wider cone, so an alert on your own road
@@ -803,13 +818,25 @@ export function refreshRideOverlay(): void {
   updateRideOverlay(trip.driverPosition, Date.now());
 }
 
+/** Dev demo only (EXPO_PUBLIC_BANNER_DEMO=1): the sample police / camera /
+ * crash / animal placed on a handed-off route, so a simulated drive
+ * (scripts/dev/sim_drive.py) gets spoken alerts, banners and the strip. */
+function demoRideAlerts(position: DriverState['position'] | null): WazeAlert[] {
+  if (!OVERLAY_DEMO) return [];
+  const ride = useHandoffStore.getState();
+  return ride.status === 'riding' ? simulatedRideAlerts(position, ride.route?.polyline ?? null) : [];
+}
+
 function updateRideOverlay(position: DriverState['position'] | null, nowMs: number): void {
   const trip = useTripStore.getState();
+  const ride = useHandoffStore.getState();
+  // Dev demo only: sample police / camera / crash / animal on the route.
+  const simulated = demoRideAlerts(position);
   presentOverlay(
     buildRideOverlay({
-      ride: useHandoffStore.getState(),
+      ride,
       driver: position,
-      alerts: [...alertsCache.alerts, ...corridorAlerts],
+      alerts: [...alertsCache.alerts, ...corridorAlerts, ...simulated],
       fixedCameras: trip.fixedCameras,
       feedState: feedStateFor({
         isOffline: trip.isOffline,

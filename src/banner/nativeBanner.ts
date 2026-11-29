@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { nativeDelay } from '../speech/nativeDelay';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { colors } from '../theme/tokens';
+import { isRideStripShowing } from '../overlay/nativeRideOverlay';
 import { setBannerPresenter, type Banner } from './bannerPresenter';
 
 /**
@@ -73,6 +74,13 @@ export async function requestBannerPermission(): Promise<boolean> {
 async function show(banner: Banner): Promise<void> {
   // On screen, Shotgun's own card already shows it.
   if (AppState.currentState === 'active') return;
+  // The Riding shotgun strip over the nav app already shows it - a
+  // pop-down on top would be a duplicate (it stays the fallback when the
+  // strip is off or "Display over other apps" isn't allowed).
+  if (isRideStripShowing()) {
+    console.log(`[banner] skipped - the strip is showing it ("${banner.title}")`);
+    return;
+  }
   if (!(await bannerPermissionGranted())) {
     console.log('[banner] skipped - notifications are off');
     return;
@@ -123,17 +131,3 @@ useHandoffStore.subscribe((state, previous) => {
   }
 });
 
-// Drive-test aid, dev builds only: EXPO_PUBLIC_BANNER_DEMO=1 fires one
-// sample banner a few seconds after Shotgun leaves the screen, so the
-// banner over Waze / Google Maps can be checked on the emulator without a
-// simulated drive reaching a real callout.
-if (__DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1') {
-  AppState.addEventListener('change', (next) => {
-    if (next !== 'background') return;
-    void nativeDelay(3000).then(() =>
-      show({ kind: 'alert', title: 'Speed camera ahead, 500 metres.', body: 'On your route · Main North Rd' }).catch(
-        (error: unknown) => console.warn('[banner] demo failed', error)
-      )
-    );
-  });
-}

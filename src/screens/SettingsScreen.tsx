@@ -7,7 +7,7 @@ import { Column, Row, Stack } from '../components/base/Layout';
 import { Wordmark } from '../components/brand/Wordmark';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { RangeSlider } from '../components/RangeSlider';
-import { NAVIGATE_MODE_ENABLED } from '../config/featureFlags';
+import { NAVIGATE_MODE_ENABLED, ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
 import {
   ALERT_CATEGORIES,
   MAX_VOICE_RATE,
@@ -277,7 +277,7 @@ export function SettingsScreen({ onClose, notificationSource }: SettingsScreenPr
                   accessibilitySuffix="alert distance"
                 />
                 <Text style={styles.note}>
-                  {`Cameras, hazards and roadkill from ${formatKmTrimmed(
+                  {`Cameras${ROADKILL_ALERTS_ENABLED ? ', hazards and roadkill' : ' and hazards'} from ${formatKmTrimmed(
                     alertDistanceMeters('FIXED_CAMERA', alertDistance)
                   )} km. Police, crashes, closures and traffic from ${formatKmTrimmed(
                     alertDistanceMeters('POLICE', alertDistance)

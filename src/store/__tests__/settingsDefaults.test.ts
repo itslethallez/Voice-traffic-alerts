@@ -94,8 +94,9 @@ describe('visibleTypesFromFilters', () => {
     for (const category of ALERT_CATEGORIES) {
       expect(visible.has(category)).toBe(true);
     }
-    // ROADKILL has no voice toggle but still displays.
-    expect(visible.has('ROADKILL')).toBe(true);
+    // Roadkill is switched off for now (ROADKILL_ALERTS_ENABLED), even with
+    // its pill on - to come back as country roadkill hotspots.
+    expect(visible.has('ROADKILL')).toBe(false);
   });
 
   it('keeps a category visible when its voice is muted (decoupled gates)', () => {
@@ -153,12 +154,12 @@ describe('speakableTypesFromFilters', () => {
     expect(combined.has('POLICE')).toBe(true);
   });
 
-  it('gates ROADKILL on its pill alone (it has no SPEAK THESE entry)', () => {
+  it('never speaks ROADKILL while roadkill alerts are switched off', () => {
     const on = speakableTypesFromFilters(
       defaultSettingsValues.categoriesEnabled,
       defaultSettingsValues.alertTypeFilters
     );
-    expect(on.has('ROADKILL')).toBe(true);
+    expect(on.has('ROADKILL')).toBe(false);
     const off = speakableTypesFromFilters(
       defaultSettingsValues.categoriesEnabled,
       { ...defaultSettingsValues.alertTypeFilters, roadkill: false }

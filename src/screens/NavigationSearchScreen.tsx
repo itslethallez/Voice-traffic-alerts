@@ -209,7 +209,7 @@ export function NavigationSearchScreen({ onClose, onPick }: NavigationSearchScre
       const [longitude, latitude] = coordinates;
       const label = suggestion.name_preferred ?? suggestion.name;
       if (onPick) {
-        console.log(`[handoff] destination picked "${label}"`);
+        console.log(`[handoff] destination picked "${label}" at ${latitude.toFixed(6)},${longitude.toFixed(6)}`);
         onPick({
           label,
           point: { latitude, longitude },

@@ -2,6 +2,7 @@ import type { NavAppId } from '../handoff/navApps';
 import { DEFAULT_ALERT_DISTANCE_SETTING, type AlertDistanceSetting } from '../engine/alertDistance';
 import type { AlertType } from '../../shared/alert-schema';
 import type { WazeAlertType } from '../api/waze/types';
+import { ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
 
 export type AlertCategory =
   | 'POLICE'
@@ -61,6 +62,11 @@ const WAZE_TYPE_TO_FILTER: Partial<Record<string, AlertFilterCategory>> = {
   ROADKILL: 'roadkill',
   HAZARD: 'hazard',
 };
+
+/** The categories the UI offers right now (roadkill is off behind a flag). */
+export const ACTIVE_ALERT_FILTER_CATEGORIES: AlertFilterCategory[] = ALERT_FILTER_CATEGORIES.filter(
+  (category) => category !== 'roadkill' || ROADKILL_ALERTS_ENABLED
+);
 
 export function wazeTypeToAlertFilter(type: WazeAlertType): AlertFilterCategory | null {
   return WAZE_TYPE_TO_FILTER[type] ?? null;
@@ -183,6 +189,7 @@ export function visibleTypesFromFilters(
   for (const [wazeType, filterCategory] of Object.entries(WAZE_TYPE_TO_FILTER)) {
     if (filterCategory && alertTypeFilters[filterCategory]) visible.add(wazeType);
   }
+  if (!ROADKILL_ALERTS_ENABLED) visible.delete('ROADKILL');
   return visible;
 }
 
@@ -206,5 +213,6 @@ export function speakableTypesFromFilters(
     if (filter !== null && alertTypeFilters[filter]) speakable.add(type);
   }
   if (alertTypeFilters.roadkill) speakable.add('ROADKILL');
+  if (!ROADKILL_ALERTS_ENABLED) speakable.delete('ROADKILL');
   return speakable;
 }

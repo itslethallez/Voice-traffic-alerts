@@ -21,3 +21,11 @@ export const ROAD_MATCHING_ENABLED = process.env.EXPO_PUBLIC_DISABLE_ROAD_MATCHI
  * in the build env; off (and compiled out) otherwise.
  */
 export const BRIEFING_FIXTURE_ENABLED = process.env.EXPO_PUBLIC_BRIEFING_FIXTURE === '1';
+
+/**
+ * Roadkill / animal-on-road alerts. Off (30 Nov 2026 owner decision): to be
+ * revisited as country-driving roadkill hotspots. With it off they are not
+ * spoken, not on the map or list, not on the strip, and their Settings
+ * toggle is hidden. EXPO_PUBLIC_ENABLE_ROADKILL=1 turns them back on.
+ */
+export const ROADKILL_ALERTS_ENABLED = process.env.EXPO_PUBLIC_ENABLE_ROADKILL === '1';

@@ -8,6 +8,7 @@ import type { NavAppId } from './navApps';
 import { openNavApp } from './openNavApp';
 export { checkHandoffArrival, endHandoff } from './handoffArrival';
 import { countOnRoute, mainRoad } from './onRouteCounts';
+import { encodePolyline } from '../dev/rideSimulation';
 
 
 /**
@@ -28,6 +29,8 @@ export async function planHandoff(origin: GeoPoint, destination: HandoffDestinat
     const route = response.routes[0];
     if (!route) throw new MapboxApiError('Mapbox Directions API returned no routes', null);
     const polyline = toPolyline(route);
+    // Dev builds: the planned route, so scripts/dev/sim_drive.py can drive it.
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.log(`[handoff] route polyline ${encodePolyline(polyline)}`);
     const trip = useTripStore.getState();
     const onRoute = countOnRoute(polyline, getHazardsForRouteScoring(origin, Date.now()), trip.fixedCameras);
     useHandoffStore.getState().setReady(

@@ -31,14 +31,24 @@ private const val PREFS = "shotgun_ride_overlay"
 // by the older build doesn't pin it high.
 private const val PREF_Y = "y_v2"
 private const val PAGE_MS = 5_000L
-/** Police light bar: under 2 flashes a second, outline only. */
+/** Flash timings - every effect stays under 2 changes a second (well below
+ * the 3 Hz photosensitivity limit). */
 private const val POLICE_FLASH_MS = 550L
-/** Camera: one quick white "flash" every couple of seconds. */
 private const val CAMERA_FLASH_EVERY_MS = 2_200L
 private const val CAMERA_FLASH_MS = 140L
-private const val POLICE_BLUE = 0xFF6EA8FF.toInt()
-private const val POLICE_RED = 0xFFFF5A5F.toInt()
-private const val FLASH_WHITE = 0xFFFFF4D6.toInt()
+private const val PULSE_MS = 900L
+
+/** Fills: deeper than the app palette so white text stays readable (4.5:1+). */
+private const val POLICE_BLUE_FILL = 0xFF1E4FB8.toInt()
+private const val POLICE_RED_FILL = 0xFFC62828.toInt()
+private const val CAMERA_FILL = 0xFFFFB547.toInt()
+private const val CAMERA_FLASH_FILL = 0xFFFFF4D6.toInt()
+private const val HAZARD_FILL = 0xFFC93B40.toInt()
+private const val HAZARD_PULSE_FILL = 0xFF9E2A30.toInt()
+private const val ANIMAL_FILL = 0xFF26D99A.toInt()
+private const val ANIMAL_PULSE_FILL = 0xFF1BB07C.toInt()
+private const val DARK_TEXT = 0xFF0B1220.toInt()
+private const val DARK_TEXT_SECONDARY = 0xCC0B1220.toInt()
 
 /** Brand values (tokens.ts): surface #151E2E, text #F4F7FA, secondary #9AA8BC. */
 private const val SURFACE = 0xF2151E2E.toInt()
@@ -83,27 +93,46 @@ internal object RideOverlayWindow {
       val page = pages.getOrNull(index) ?: return
       val card = root ?: return
       val bg = card.background as? GradientDrawable ?: return
-      val w = dp(card.context, 3f)
       when (page.effect) {
         "police" -> {
           flashOn = !flashOn
-          bg.setStroke(w, if (flashOn) POLICE_BLUE else POLICE_RED)
+          paint(bg, if (flashOn) POLICE_BLUE_FILL else POLICE_RED_FILL, light = true)
           handler.postDelayed(this, POLICE_FLASH_MS)
         }
         "camera" -> {
-          if (!flashOn) {
-            flashOn = true
-            bg.setStroke(w, FLASH_WHITE)
-            handler.postDelayed(this, CAMERA_FLASH_MS)
-          } else {
-            flashOn = false
-            bg.setStroke(w, page.accent)
-            handler.postDelayed(this, CAMERA_FLASH_EVERY_MS)
-          }
+          flashOn = !flashOn
+          paint(bg, if (flashOn) CAMERA_FLASH_FILL else CAMERA_FILL, light = false)
+          handler.postDelayed(this, if (flashOn) CAMERA_FLASH_MS else CAMERA_FLASH_EVERY_MS)
         }
-        else -> bg.setStroke(dp(card.context, 2f), page.accent)
+        "hazard" -> {
+          flashOn = !flashOn
+          paint(bg, if (flashOn) HAZARD_PULSE_FILL else HAZARD_FILL, light = true)
+          handler.postDelayed(this, PULSE_MS)
+        }
+        "animal" -> {
+          flashOn = !flashOn
+          paint(bg, if (flashOn) ANIMAL_PULSE_FILL else ANIMAL_FILL, light = false)
+          handler.postDelayed(this, PULSE_MS)
+        }
+        else -> {
+          bg.setColor(SURFACE)
+          bg.setStroke(dp(card.context, 2f), page.accent)
+          setText(TEXT, TEXT_SECONDARY)
+        }
       }
     }
+  }
+
+  /** Whole-strip fill; `light` = white text on a dark fill, else dark text. */
+  private fun paint(bg: GradientDrawable, fill: Int, light: Boolean) {
+    bg.setColor(fill)
+    bg.setStroke(0, Color.TRANSPARENT)
+    if (light) setText(TEXT, 0xE6F4F7FA.toInt()) else setText(DARK_TEXT, DARK_TEXT_SECONDARY)
+  }
+
+  private fun setText(title: Int, subtitle: Int) {
+    titleView?.setTextColor(title)
+    subtitleView?.setTextColor(subtitle)
   }
 
   fun show(context: Context, pagesJson: String, dotColor: String) {
@@ -193,18 +222,18 @@ internal object RideOverlayWindow {
     val card = LinearLayout(context).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      val padH = dp(context, 14f)
-      val padV = dp(context, 10f)
+      val padH = dp(context, 16f)
+      val padV = dp(context, 14f)
       setPadding(padH, padV, padH, padV)
       background = GradientDrawable().apply {
         setColor(SURFACE)
-        cornerRadius = dp(context, 22f).toFloat()
+        cornerRadius = dp(context, 26f).toFloat()
       }
       elevation = dp(context, 10f).toFloat()
       contentDescription = "Shotgun. Tap to open."
     }
     val pingView = PingView(context).apply {
-      layoutParams = LinearLayout.LayoutParams(dp(context, 30f), dp(context, 30f)).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(context, 38f), dp(context, 38f)).apply {
         marginEnd = dp(context, 12f)
       }
     }
@@ -214,14 +243,14 @@ internal object RideOverlayWindow {
     }
     val title = TextView(context).apply {
       setTextColor(TEXT)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
       typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }
     val subtitle = TextView(context).apply {
       setTextColor(TEXT_SECONDARY)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }

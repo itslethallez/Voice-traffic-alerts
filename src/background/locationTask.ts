@@ -69,9 +69,6 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
     // logcat is the difference between "nothing worth announcing" and
     // "the app went deaf" - exactly the ambiguity that let the silent
     // Balanced/15s request above go unnoticed.
-    console.log(
-      `[background-location] fix lat=${location.coords.latitude.toFixed(5)} lon=${location.coords.longitude.toFixed(5)} speed=${location.coords.speed === null ? 'null' : `${(location.coords.speed * 3.6).toFixed(0)}km/h`}`
-    );
     const driver = toDriverState(
       {
         latitude: location.coords.latitude,
@@ -80,6 +77,9 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
         speed: location.coords.speed,
       },
       lastKnownDriver
+    );
+    console.log(
+      `[background-location] fix lat=${location.coords.latitude.toFixed(5)} lon=${location.coords.longitude.toFixed(5)} speed=${location.coords.speed === null ? 'null' : `${(location.coords.speed * 3.6).toFixed(0)}km/h`} heading=${Math.round(driver.headingDeg)} (gps ${location.coords.heading === null ? 'null' : Math.round(location.coords.heading)}${driver.headingReliable === false ? ', unreliable' : ''})`
     );
     lastKnownDriver = driver;
     await handleDriverUpdate(driver, Date.now(), 'background');

@@ -90,7 +90,7 @@ describe('journey start', () => {
   it('greets first, then switches to the alerts', () => {
     const greeting = buildRideOverlay(input({ alerts, journeyStartedAtMs: 1_000, nowMs: 5_000 }));
     expect(greeting?.pages).toEqual([
-      { title: GREETING, subtitle: 'Adelaide Oval · 1 on route', accentColor: colors.accent, effect: 'none' },
+      { title: GREETING, subtitle: 'On this journey to Adelaide Oval · 1 on route', accentColor: colors.accent, effect: 'none' },
     ]);
     expect(buildRideOverlay(input({ alerts, journeyStartedAtMs: 1_000, nowMs: 20_000 }))?.pages[0].title).toMatch(/^Police · /);
   });
@@ -125,5 +125,39 @@ describe('presentOverlay', () => {
     presentOverlay(null);
     presentOverlay(null);
     expect(seen).toEqual([s, null]);
+  });
+});
+
+describe('ride simulation (dev demo)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { simulatedRideAlerts, pointAlong } = require('../../dev/rideSimulation');
+
+  it('places the samples ahead on the route, police first, none past its end', () => {
+    // The 2.2 km test route fits the police (800 m) and camera (1.6 km)
+    // samples; the crash and animal would fall past the destination.
+    const sim = simulatedRideAlerts({ latitude: -34.9, longitude: 138.6 }, polyline);
+    expect(sim.map((a: { type: string }) => a.type)).toEqual(['POLICE', 'MOBILE_CAMERA']);
+    const state = buildRideOverlay(input({ alerts: sim }));
+    expect(state?.pages.map((p) => p.effect)).toEqual(['police', 'camera', 'none']);
+    expect(state?.pages[0].title).toBe('Police · 800 m');
+  });
+
+  it('walks the polyline', () => {
+    expect(pointAlong(polyline, 0)).toEqual(polyline[0]);
+    expect(pointAlong(polyline, 99_999)).toBeNull();
+  });
+});
+
+describe('encodePolyline (dev route log)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { encodePolyline } = require('../../dev/rideSimulation');
+  it("matches Google's reference example", () => {
+    expect(
+      encodePolyline([
+        { latitude: 38.5, longitude: -120.2 },
+        { latitude: 40.7, longitude: -120.95 },
+        { latitude: 43.252, longitude: -126.453 },
+      ])
+    ).toBe('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
   });
 });

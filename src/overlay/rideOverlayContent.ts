@@ -5,15 +5,18 @@ import { FIXED_CAMERA_CORRIDOR_M, ON_ROUTE_CORRIDOR_M } from '../handoff/onRoute
 import type { FeedState } from '../screens/cruise/feedState';
 import { wazeTypeToAlertFilter, type AlertFilterCategory } from '../store/settingsDefaults';
 import { colors } from '../theme/tokens';
+import { ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
 
 /**
  * What the "Riding shotgun" strip over the nav app says (Android overlay,
  * mockup board 4). Plain TypeScript: the trip runtime builds it on every
  * fix, the native module only draws it.
  */
-/** How a page catches the eye: police flash blue/red like a light bar,
- * cameras give an amber flash, everything else holds a steady outline. */
-export type OverlayEffect = 'police' | 'camera' | 'none';
+/** How a page catches the eye - the strip's whole fill changes:
+ * police flash blue/red like a light bar, cameras are amber with a white
+ * "flash", hazards (crash, closure, traffic, hazard) pulse coral, animals
+ * pulse green; 'none' is the navy greeting / summary page. */
+export type OverlayEffect = 'police' | 'camera' | 'hazard' | 'animal' | 'none';
 
 export interface RideOverlayPage {
   /** "Speed camera · 1.4 km". */
@@ -61,11 +64,11 @@ const EFFECT: Record<AlertFilterCategory, OverlayEffect> = {
   police: 'police',
   mobile_camera: 'camera',
   fixed_camera: 'camera',
-  traffic: 'none',
-  accident: 'none',
-  closure: 'none',
-  roadkill: 'none',
-  hazard: 'none',
+  traffic: 'hazard',
+  accident: 'hazard',
+  closure: 'hazard',
+  roadkill: 'animal',
+  hazard: 'hazard',
 };
 
 const FEED_DOT: Record<FeedState, string> = {
@@ -97,7 +100,7 @@ export interface RideOverlayInput {
 
 /** How long the strip greets the driver before switching to alerts. */
 export const GREETING_MS = 15_000;
-export const GREETING = "Shotgun's riding with you on this journey";
+export const GREETING = "Shotgun's riding with you";
 
 export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | null {
   const { ride, driver, feedState } = input;
@@ -117,6 +120,7 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
   };
   for (const alert of input.alerts) {
     const category = wazeTypeToAlertFilter(alert.type);
+    if (category === 'roadkill' && !ROADKILL_ALERTS_ENABLED) continue;
     if (category) consider({ latitude: alert.latitude, longitude: alert.longitude }, category, ON_ROUTE_CORRIDOR_M, alert.street?.trim() || null);
   }
   for (const camera of input.fixedCameras) consider(camera.position, 'fixed_camera', FIXED_CAMERA_CORRIDOR_M, camera.label.split(',')[0]?.trim() || null);
@@ -134,7 +138,7 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
 
   let pages: RideOverlayPage[];
   if (greeting) {
-    pages = [{ title: GREETING, subtitle: summary, accentColor: colors.accent, effect: 'none' }];
+    pages = [{ title: GREETING, subtitle: `On this journey to ${summary}`, accentColor: colors.accent, effect: 'none' }];
   } else if (ahead.length === 0) {
     // Never reads as "all clear": a quiet route says it's only what's known.
     pages = [{ title: 'Nothing reported on your route so far', subtitle: summary, accentColor: colors.accent, effect: 'none' }];

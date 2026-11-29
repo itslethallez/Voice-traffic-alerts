@@ -18,13 +18,23 @@ interface NativeRideOverlay {
 const native = Platform.OS === 'android' ? requireOptionalNativeModule<NativeRideOverlay>('RideOverlay') : null;
 
 let current: RideOverlayState | null = null;
+/** Whether the strip is actually on screen (permission granted and shown). */
+let stripShowing = false;
+
+export function isRideStripShowing(): boolean {
+  return stripShowing;
+}
 
 /** Over the nav app only: hidden whenever Shotgun itself is on screen. */
 function sync(): void {
   if (!native) return;
   if (current && AppState.currentState !== 'active') {
     native.show(JSON.stringify(current.pages), current.dotColor);
+    void native.canDrawOverlaysAsync().then((granted) => {
+      stripShowing = granted && current !== null;
+    });
   } else {
+    stripShowing = false;
     native.hide();
   }
 }
