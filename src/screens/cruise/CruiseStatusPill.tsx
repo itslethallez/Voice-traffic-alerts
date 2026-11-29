@@ -16,6 +16,8 @@ export interface CruiseStatusPillProps {
   onToggleMute: () => void;
   /** Omitted = no settings button (never a dead one). */
   onOpenSettings?: () => void;
+  /** Stage 4: set while a destination is handed off to a nav app. */
+  ridingTo?: string | null;
 }
 
 const DOT_COLOR: Record<FeedState, string> = {
@@ -41,6 +43,7 @@ export function CruiseStatusPill({
   muted,
   onToggleMute,
   onOpenSettings,
+  ridingTo = null,
 }: CruiseStatusPillProps) {
   const subline =
     feedState === 'offline'
@@ -51,7 +54,8 @@ export function CruiseStatusPill({
           ? // Still disclosed: alerts are as old as the last fetch.
             `Paused while parked · updated ${lastUpdateLabel ?? 'a while ago'}`
           : `Watching ${formatKm(watchingKm)} around you`;
-  const title = muted ? 'Cruising · voice off' : 'Cruising';
+  const base = ridingTo ? `Riding shotgun to ${ridingTo}` : 'Cruising';
+  const title = muted ? `${base} · voice off` : base;
 
   return (
     <Row gap="compact" align="center">

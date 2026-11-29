@@ -1,3 +1,4 @@
+import type { NavAppId } from '../handoff/navApps';
 import { DEFAULT_ALERT_DISTANCE_SETTING, type AlertDistanceSetting } from '../engine/alertDistance';
 import type { AlertType } from '../../shared/alert-schema';
 import type { WazeAlertType } from '../api/waze/types';
@@ -119,6 +120,10 @@ export interface SettingsValues {
   /** Seeds the route-type control on NavigationSearchScreen each time it
    * opens - the driver can still pick a different type per trip there. */
   defaultRouteType: RouteType;
+  /** Stage 4 handoff: the navigation app the driver last drove with -
+   * listed first and marked "Last used" on the handoff sheet. Null until
+   * the first handoff. */
+  preferredNavApp: NavAppId | null;
 }
 
 export const defaultSettingsValues: SettingsValues = {
@@ -152,6 +157,7 @@ export const defaultSettingsValues: SettingsValues = {
   masterMute: false,
   showRangeOnMap: false,
   defaultRouteType: 'safest',
+  preferredNavApp: null,
 };
 
 /** The Set<WazeAlertType> shape selectAnnounceableAlerts()'s settings option expects. */
