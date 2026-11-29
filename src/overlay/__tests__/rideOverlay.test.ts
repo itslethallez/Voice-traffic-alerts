@@ -33,28 +33,41 @@ describe('buildRideOverlay', () => {
     expect(buildRideOverlay(input({ ride: { ...ride, status: 'ready' } }))).toBeNull();
   });
 
-  it('rotates through the next alerts, nearest first, then a summary', () => {
+  it('expands for the nearest thing within 2 km, in its colour, with no rotation', () => {
     const state = buildRideOverlay(
       input({ alerts: [alert('POLICE', -34.885, 138.6, 'Prospect Rd'), alert('ACCIDENT', -34.895)] })
     );
-    const titles = state?.pages.map((p) => p.title) ?? [];
-    expect(titles[0]).toMatch(/^Crash · 5\d\d m$/);
-    expect(titles[1]).toMatch(/^Then Police · 1\.\d km$/);
-    expect(titles[2]).toBe('2 on route to Adelaide Oval');
-    expect(state?.pages[1].subtitle).toBe('Prospect Rd');
-    expect(state?.pages[0].accentColor).toBe(colors.critical);
-    expect(state?.dotColor).toBe(colors.accent);
+    expect(state?.compact).toBe(false);
+    expect(state?.title).toMatch(/^Crash · 5\d\d m$/);
+    expect(state?.subtitle).toBe('On your route');
+    expect(state?.accentColor).toBe(colors.critical);
+    expect(state?.effect).toBe('hazard');
   });
 
-  it('flashes police blue/red and gives cameras the camera effect', () => {
+  it('flashes on a new lead and again inside 500 m, not on every fix', () => {
+    const far = buildRideOverlay(input({ alerts: [alert('POLICE', -34.893)] }));
+    const farAgain = buildRideOverlay(input({ driver: { latitude: -34.8995, longitude: 138.6 }, alerts: [alert('POLICE', -34.893)] }));
+    const near = buildRideOverlay(input({ driver: { latitude: -34.8965, longitude: 138.6 }, alerts: [alert('POLICE', -34.893)] }));
+    expect(far?.effect).toBe('police');
+    expect(far?.flashKey).toBe('POLICE--34.893:ahead');
+    expect(farAgain?.flashKey).toBe(far?.flashKey);
+    expect(near?.flashKey).toBe('POLICE--34.893:near');
+  });
+
+  it('stays a small pill while nothing is within 2 km', () => {
+    const longRoute = [{ latitude: -34.9, longitude: 138.6 }, { latitude: -34.85, longitude: 138.6 }];
     const state = buildRideOverlay(
-      input({
-        alerts: [alert('POLICE', -34.895)],
-        fixedCameras: [{ id: 'c', label: 'Main North Road/Regency Road, PROSPECT', position: { latitude: -34.885, longitude: 138.6 } }],
-      })
+      input({ ride: { ...ride, route: { polyline: longRoute } }, alerts: [alert('POLICE', -34.87), alert('ACCIDENT', -34.86)] })
     );
-    expect(state?.pages.map((p) => p.effect)).toEqual(['police', 'camera', 'none']);
-    expect(state?.pages[1].subtitle).toBe('Main North Road/Regency Road');
+    expect(state).toMatchObject({ compact: true, title: 'Riding shotgun · 2 on route', subtitle: '', flashKey: null, effect: 'none' });
+  });
+
+  it('gives cameras the camera effect, named by the site', () => {
+    const state = buildRideOverlay(
+      input({ fixedCameras: [{ id: 'c', label: 'Main North Road/Regency Road, PROSPECT', position: { latitude: -34.895, longitude: 138.6 } }] })
+    );
+    expect(state?.effect).toBe('camera');
+    expect(state?.subtitle).toBe('Main North Road/Regency Road');
   });
 
   it('skips alerts already passed and ones off the route', () => {
@@ -65,34 +78,30 @@ describe('buildRideOverlay', () => {
         fixedCameras: [{ id: 'c', label: 'cam', position: { latitude: -34.882, longitude: 138.6 } }],
       })
     );
-    expect(state?.pages[0].title).toMatch(/^Speed camera · /);
-    expect(state?.pages).toHaveLength(2);
+    expect(state?.title).toMatch(/^Speed camera · /);
   });
 
-  it('never reads as all clear, and every page says when the feed is in trouble', () => {
-    const quiet = buildRideOverlay(input({ feedState: 'offline' }));
-    expect(quiet?.pages[0].title).toBe('Nothing reported on your route so far');
-    expect(quiet?.pages[0].subtitle).toBe('Adelaide Oval · 0 on route · Offline, alerts may be out of date');
-    expect(quiet?.dotColor).toBe(colors.critical);
-
-    const busy = buildRideOverlay(input({ feedState: 'stale', alerts: [alert('POLICE', -34.885)] }));
-    for (const page of busy?.pages ?? []) expect(page.subtitle).toMatch(/Alerts not updating$/);
+  it('never reads as all clear, and always says when the feed is in trouble', () => {
+    expect(buildRideOverlay(input({}))?.title).toBe('Riding shotgun · nothing reported so far');
+    const offline = buildRideOverlay(input({ feedState: 'offline' }));
+    expect(offline?.title).toBe('Riding shotgun · offline, alerts may be out of date');
+    expect(offline?.dotColor).toBe(colors.critical);
+    const staleNear = buildRideOverlay(input({ feedState: 'stale', alerts: [alert('POLICE', -34.895)] }));
+    expect(staleNear?.subtitle).toMatch(/Alerts not updating$/);
   });
 });
 
 describe('journey start', () => {
-  const alerts = [alert('POLICE', -34.885)];
+  const alerts = [alert('POLICE', -34.895)];
 
   it('shows nothing until the driver is under way', () => {
     expect(buildRideOverlay(input({ alerts, journeyStartedAtMs: null, nowMs: 5_000 }))).toBeNull();
   });
 
-  it('greets first, then switches to the alerts', () => {
+  it('greets first, then shows the route', () => {
     const greeting = buildRideOverlay(input({ alerts, journeyStartedAtMs: 1_000, nowMs: 5_000 }));
-    expect(greeting?.pages).toEqual([
-      { title: GREETING, subtitle: 'On this journey to Adelaide Oval · 1 on route', accentColor: colors.accent, effect: 'none' },
-    ]);
-    expect(buildRideOverlay(input({ alerts, journeyStartedAtMs: 1_000, nowMs: 20_000 }))?.pages[0].title).toMatch(/^Police · /);
+    expect(greeting).toMatchObject({ title: GREETING, subtitle: 'On this journey to Adelaide Oval · 1 on route', compact: false });
+    expect(buildRideOverlay(input({ alerts, journeyStartedAtMs: 1_000, nowMs: 20_000 }))?.title).toMatch(/^Police · /);
   });
 });
 
@@ -119,7 +128,7 @@ describe('presentOverlay', () => {
   it('only passes changes on', () => {
     const seen: unknown[] = [];
     setOverlayPresenter((s) => seen.push(s));
-    const s = { pages: [{ title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const }], dotColor: '#000000' };
+    const s = { title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const, compact: false, flashKey: null, dotColor: '#000000' };
     presentOverlay(s);
     presentOverlay({ ...s });
     presentOverlay(null);
@@ -134,12 +143,12 @@ describe('ride simulation (dev demo)', () => {
 
   it('places the samples ahead on the route, police first, none past its end', () => {
     // The 2.2 km test route fits the police (800 m) and camera (1.6 km)
-    // samples; the crash and animal would fall past the destination.
+    // samples; the crash and closure would fall past the destination.
     const sim = simulatedRideAlerts({ latitude: -34.9, longitude: 138.6 }, polyline);
     expect(sim.map((a: { type: string }) => a.type)).toEqual(['POLICE', 'MOBILE_CAMERA']);
     const state = buildRideOverlay(input({ alerts: sim }));
-    expect(state?.pages.map((p) => p.effect)).toEqual(['police', 'camera', 'none']);
-    expect(state?.pages[0].title).toBe('Police · 800 m');
+    expect(state?.effect).toBe('police');
+    expect(state?.title).toBe('Police · 800 m');
   });
 
   it('walks the polyline', () => {

@@ -9,8 +9,8 @@ import { nativeDelay } from '../speech/nativeDelay';
 interface NativeRideOverlay {
   canDrawOverlaysAsync(): Promise<boolean>;
   openOverlaySettings(): void;
-  /** pagesJson: RideOverlayPage[] as JSON - the native side rotates them. */
-  show(pagesJson: string, dotColor: string): void;
+  /** stateJson: RideOverlayState as JSON. */
+  show(stateJson: string): void;
   hide(): void;
 }
 
@@ -29,7 +29,7 @@ export function isRideStripShowing(): boolean {
 function sync(): void {
   if (!native) return;
   if (current && AppState.currentState !== 'active') {
-    native.show(JSON.stringify(current.pages), current.dotColor);
+    native.show(JSON.stringify(current));
     void native.canDrawOverlaysAsync().then((granted) => {
       stripShowing = granted && current !== null;
     });
@@ -65,7 +65,7 @@ if (native) {
     // The greeting hands over to the next alert after GREETING_MS even if
     // no new fix arrives (stopped at lights). Native timer: JS timers stall
     // with the screen off.
-    if (state?.pages[0]?.title === GREETING) void nativeDelay(GREETING_MS + 500).then(refreshRideOverlay);
+    if (state?.title === GREETING) void nativeDelay(GREETING_MS + 500).then(refreshRideOverlay);
   });
   AppState.addEventListener('change', sync);
   // End / cancel / arrival: drop the strip at once, not on the next fix.

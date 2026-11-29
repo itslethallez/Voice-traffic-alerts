@@ -11,32 +11,38 @@ import { ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
  * What the "Riding shotgun" strip over the nav app says (Android overlay,
  * mockup board 4). Plain TypeScript: the trip runtime builds it on every
  * fix, the native module only draws it.
+ *
+ * Calm by design (30 Nov 2026): the nav app needs the driver's glances, so
+ * the strip stays a small pill until something on the route is within
+ * EXPAND_WITHIN_M, then shows that one thing - no timed rotation. It only
+ * flashes briefly when that thing first appears and again when it gets
+ * within URGENT_WITHIN_M (native side, keyed by `flashKey`).
  */
-/** How a page catches the eye - the strip's whole fill changes:
- * police flash blue/red like a light bar, cameras are amber with a white
- * "flash", hazards (crash, closure, traffic, hazard) pulse coral, animals
- * pulse green; 'none' is the navy greeting / summary page. */
+/** Fill style: police deep blue (flashing blue/red briefly), cameras amber
+ * (white camera-flash briefly), hazards coral, animals green; 'none' is the
+ * navy pill / greeting. */
 export type OverlayEffect = 'police' | 'camera' | 'hazard' | 'animal' | 'none';
 
-export interface RideOverlayPage {
-  /** "Speed camera · 1.4 km". */
+export interface RideOverlayState {
   title: string;
-  /** Street or route summary, plus any feed problem in words. */
+  /** Second line; empty in the compact pill. */
   subtitle: string;
-  /** Outline colour for this page. */
+  /** Outline colour (navy pill / greeting) - the alert colour otherwise. */
   accentColor: string;
   effect: OverlayEffect;
-}
-
-export interface RideOverlayState {
-  /** The strip rotates through these (native timer, ~5 s each). */
-  pages: RideOverlayPage[];
+  /** Small "Riding shotgun · 3 on route" pill: nothing close enough yet. */
+  compact: boolean;
+  /** A new value makes the native side flash for a few seconds; null = no
+   * flash. Changes when a new alert leads and when it crosses 500 m. */
+  flashKey: string | null;
   /** Ping centre: teal live, amber stale, coral offline. */
   dotColor: string;
 }
 
-/** How many upcoming alerts the strip cycles through. */
-const MAX_ALERT_PAGES = 3;
+/** Expand from the pill when the nearest thing on the route is this close. */
+export const EXPAND_WITHIN_M = 2_000;
+/** Second brief flash when it gets this close. */
+export const URGENT_WITHIN_M = 500;
 
 const LABEL: Record<AlertFilterCategory, string> = {
   police: 'Police',
@@ -110,48 +116,61 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
   const polyline = ride.route.polyline;
   const driverAlong = driver ? projectAlong(driver, polyline) : null;
 
-  const ahead: { category: AlertFilterCategory; meters: number; street: string | null }[] = [];
-  const consider = (point: GeoPoint, category: AlertFilterCategory, corridor: number, street: string | null) => {
+  const ahead: { id: string; category: AlertFilterCategory; meters: number; street: string | null }[] = [];
+  const consider = (id: string, point: GeoPoint, category: AlertFilterCategory, corridor: number, street: string | null) => {
     const p = projectAlong(point, polyline);
     if (p.offRouteMeters > corridor) return;
     const meters = driverAlong ? p.alongMeters - driverAlong.alongMeters : p.alongMeters;
     if (meters < -PASSED_TOLERANCE_M) return;
-    ahead.push({ category, meters: Math.max(0, meters), street });
+    ahead.push({ id, category, meters: Math.max(0, meters), street });
   };
   for (const alert of input.alerts) {
     const category = wazeTypeToAlertFilter(alert.type);
     if (category === 'roadkill' && !ROADKILL_ALERTS_ENABLED) continue;
-    if (category) consider({ latitude: alert.latitude, longitude: alert.longitude }, category, ON_ROUTE_CORRIDOR_M, alert.street?.trim() || null);
+    if (category) consider(alert.alert_id, { latitude: alert.latitude, longitude: alert.longitude }, category, ON_ROUTE_CORRIDOR_M, alert.street?.trim() || null);
   }
-  for (const camera of input.fixedCameras) consider(camera.position, 'fixed_camera', FIXED_CAMERA_CORRIDOR_M, camera.label.split(',')[0]?.trim() || null);
+  for (const camera of input.fixedCameras) consider(camera.id, camera.position, 'fixed_camera', FIXED_CAMERA_CORRIDOR_M, camera.label.split(',')[0]?.trim() || null);
   ahead.sort((a, b) => a.meters - b.meters);
 
   const onRoute = ahead.length === 1 ? '1 on route' : `${ahead.length} on route`;
-  // Degraded confidence rides on every page, so rotation never hides it.
+  // Degraded confidence is always said, pill or not.
   const feed =
     feedState === 'offline'
       ? ' · Offline, alerts may be out of date'
       : feedState === 'stale'
         ? ' · Alerts not updating'
         : '';
-  const summary = `${ride.destination.label} · ${onRoute}${feed}`;
+  const dotColor = FEED_DOT[feedState];
+  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor };
 
-  let pages: RideOverlayPage[];
   if (greeting) {
-    pages = [{ title: GREETING, subtitle: `On this journey to ${summary}`, accentColor: colors.accent, effect: 'none' }];
-  } else if (ahead.length === 0) {
-    // Never reads as "all clear": a quiet route says it's only what's known.
-    pages = [{ title: 'Nothing reported on your route so far', subtitle: summary, accentColor: colors.accent, effect: 'none' }];
-  } else {
-    pages = ahead.slice(0, MAX_ALERT_PAGES).map((item, i) => ({
-      title: `${i === 0 ? '' : 'Then '}${LABEL[item.category]} · ${formatMeters(item.meters)}`,
-      subtitle: `${item.street ?? 'On your route'}${feed}`,
-      accentColor: COLOR[item.category],
-      effect: EFFECT[item.category],
-    }));
-    pages.push({ title: `${onRoute} to ${ride.destination.label}`, subtitle: `Shotgun's watching the road${feed}`, accentColor: colors.accent, effect: 'none' });
+    return { ...base, title: GREETING, subtitle: `On this journey to ${ride.destination.label} · ${onRoute}${feed}`, compact: false };
   }
-  return { pages, dotColor: FEED_DOT[feedState] };
+
+  const next = ahead[0];
+  if (!next || next.meters > EXPAND_WITHIN_M) {
+    // The pill. A quiet route never reads as "all clear".
+    const pillState =
+      feedState === 'offline'
+        ? 'offline, alerts may be out of date'
+        : feedState === 'stale'
+          ? 'alerts not updating'
+          : ahead.length === 0
+            ? 'nothing reported so far'
+            : onRoute;
+    return { ...base, title: `Riding shotgun · ${pillState}`, subtitle: '', compact: true };
+  }
+
+  const urgent = next.meters <= URGENT_WITHIN_M;
+  return {
+    title: `${LABEL[next.category]} · ${formatMeters(next.meters)}`,
+    subtitle: `${next.street ?? 'On your route'}${feed}`,
+    accentColor: COLOR[next.category],
+    effect: EFFECT[next.category],
+    compact: false,
+    flashKey: `${next.id}:${urgent ? 'near' : 'ahead'}`,
+    dotColor,
+  };
 }
 
 export function formatMeters(meters: number): string {

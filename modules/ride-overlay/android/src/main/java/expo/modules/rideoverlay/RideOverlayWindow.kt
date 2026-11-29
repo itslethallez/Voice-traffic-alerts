@@ -22,7 +22,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 
 private const val TAG = "[overlay]"
@@ -30,7 +30,8 @@ private const val PREFS = "shotgun_ride_overlay"
 // v2: the default moved lower (30 Nov 2026) - a fresh key so a spot saved
 // by the older build doesn't pin it high.
 private const val PREF_Y = "y_v2"
-private const val PAGE_MS = 5_000L
+/** How long a new or newly-close alert flashes before holding steady. */
+private const val FLASH_FOR_MS = 4_000L
 /** Flash timings - every effect stays under 2 changes a second (well below
  * the 3 Hz photosensitivity limit). */
 private const val POLICE_FLASH_MS = 550L
@@ -70,99 +71,94 @@ internal object RideOverlayWindow {
   private var subtitleView: TextView? = null
   private var params: WindowManager.LayoutParams? = null
 
-  private data class Page(val title: String, val subtitle: String, val accent: Int, val effect: String)
+  private data class State(
+    val title: String,
+    val subtitle: String,
+    val accent: Int,
+    val effect: String,
+    val compact: Boolean,
+    val flashKey: String?,
+    val dot: Int,
+  )
 
   private val handler = Handler(Looper.getMainLooper())
-  private var pages: List<Page> = emptyList()
-  private var pagesKey: String = ""
-  private var index = 0
+  private var state: State? = null
+  private var stateJson: String = ""
+  private var lastFlashKey: String? = null
+  private var flashUntil = 0L
   private var flashOn = false
 
-  private val rotate = object : Runnable {
-    override fun run() {
-      if (pages.size > 1) {
-        index = (index + 1) % pages.size
-        applyPage(fade = true)
-      }
-      handler.postDelayed(this, PAGE_MS)
-    }
-  }
-
+  /** Runs only while flashing; ends on the steady fill. */
   private val effect = object : Runnable {
     override fun run() {
-      val page = pages.getOrNull(index) ?: return
-      val card = root ?: return
-      val bg = card.background as? GradientDrawable ?: return
-      when (page.effect) {
+      val s = state ?: return
+      val bg = root?.background as? GradientDrawable ?: return
+      if (System.currentTimeMillis() >= flashUntil) {
+        flashOn = false
+        paintSteady(s, bg)
+        return
+      }
+      flashOn = !flashOn
+      when (s.effect) {
         "police" -> {
-          flashOn = !flashOn
-          paint(bg, if (flashOn) POLICE_BLUE_FILL else POLICE_RED_FILL, light = true)
+          paint(bg, if (flashOn) POLICE_RED_FILL else POLICE_BLUE_FILL, light = true)
           handler.postDelayed(this, POLICE_FLASH_MS)
         }
         "camera" -> {
-          flashOn = !flashOn
           paint(bg, if (flashOn) CAMERA_FLASH_FILL else CAMERA_FILL, light = false)
-          handler.postDelayed(this, if (flashOn) CAMERA_FLASH_MS else CAMERA_FLASH_EVERY_MS)
+          handler.postDelayed(this, if (flashOn) CAMERA_FLASH_MS else CAMERA_FLASH_EVERY_MS / 2)
         }
         "hazard" -> {
-          flashOn = !flashOn
           paint(bg, if (flashOn) HAZARD_PULSE_FILL else HAZARD_FILL, light = true)
           handler.postDelayed(this, PULSE_MS)
         }
         "animal" -> {
-          flashOn = !flashOn
           paint(bg, if (flashOn) ANIMAL_PULSE_FILL else ANIMAL_FILL, light = false)
           handler.postDelayed(this, PULSE_MS)
         }
-        else -> {
-          bg.setColor(SURFACE)
-          bg.setStroke(dp(card.context, 2f), page.accent)
-          setText(TEXT, TEXT_SECONDARY)
-        }
+        else -> paintSteady(s, bg)
       }
     }
   }
 
-  /** Whole-strip fill; `light` = white text on a dark fill, else dark text. */
-  private fun paint(bg: GradientDrawable, fill: Int, light: Boolean) {
-    bg.setColor(fill)
-    bg.setStroke(0, Color.TRANSPARENT)
-    if (light) setText(TEXT, 0xE6F4F7FA.toInt()) else setText(DARK_TEXT, DARK_TEXT_SECONDARY)
-  }
-
-  private fun setText(title: Int, subtitle: Int) {
-    titleView?.setTextColor(title)
-    subtitleView?.setTextColor(subtitle)
-  }
-
-  fun show(context: Context, pagesJson: String, dotColor: String) {
+  fun show(context: Context, json: String) {
     if (!Settings.canDrawOverlays(context)) {
       Log.i(TAG, "skipped - Display over other apps is off")
       return
     }
+    if (json == stateJson && root != null) return
+    val next = parseState(json) ?: return
+    stateJson = json
     if (root == null) create(context)
-    ping?.dotColor = parse(dotColor, TEAL)
+    val previous = state
+    state = next
+    titleView?.text = next.title
+    subtitleView?.text = next.subtitle
+    subtitleView?.visibility = if (next.compact || next.subtitle.isEmpty()) View.GONE else View.VISIBLE
+    root?.contentDescription = "Shotgun. ${next.title}. ${next.subtitle}. Tap to open."
+    ping?.dotColor = next.dot
     ping?.invalidate()
-    if (pagesJson != pagesKey) {
-      val leadBefore = pages.getOrNull(0)?.title?.substringBefore(" · ")
-      pagesKey = pagesJson
-      pages = parsePages(pagesJson)
-      // Same lead item (its distance ticking down): keep the rotation where
-      // it is. A new lead item: jump straight to it.
-      if (pages.getOrNull(0)?.title?.substringBefore(" · ") != leadBefore) index = 0
-      if (index >= pages.size) index = 0
-      applyPage(fade = false)
-      handler.removeCallbacks(rotate)
-      handler.postDelayed(rotate, PAGE_MS)
+    if (previous == null || previous.compact != next.compact) applySize(context, next.compact)
+
+    val bg = root?.background as? GradientDrawable ?: return
+    if (next.flashKey != null && next.flashKey != lastFlashKey) {
+      lastFlashKey = next.flashKey
+      flashUntil = System.currentTimeMillis() + FLASH_FOR_MS
+      Log.i(TAG, "flash ${next.effect} (${next.flashKey})")
+      handler.removeCallbacks(effect)
+      flashOn = false
+      handler.post(effect)
+    } else if (System.currentTimeMillis() >= flashUntil) {
+      paintSteady(next, bg)
     }
   }
 
   fun hide() {
-    handler.removeCallbacks(rotate)
     handler.removeCallbacks(effect)
-    pages = emptyList()
-    pagesKey = ""
-    index = 0
+    state = null
+    stateJson = ""
+    lastFlashKey = null
+    flashUntil = 0L
     val view = root ?: return
     try {
       (view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view)
@@ -177,40 +173,75 @@ internal object RideOverlayWindow {
     params = null
   }
 
-  private fun applyPage(fade: Boolean) {
-    val page = pages.getOrNull(index) ?: return
-    val title = titleView ?: return
-    val subtitle = subtitleView ?: return
-    val set = {
-      title.text = page.title
-      subtitle.text = page.subtitle
-      root?.contentDescription = "Shotgun. ${page.title}. ${page.subtitle}. Tap to open."
-    }
-    if (fade) {
-      title.animate().alpha(0f).setDuration(150).withEndAction {
-        set()
-        title.animate().alpha(1f).setDuration(200).start()
-      }.start()
-      subtitle.animate().alpha(0f).setDuration(150).withEndAction {
-        subtitle.animate().alpha(1f).setDuration(200).start()
-      }.start()
-    } else {
-      set()
-    }
-    handler.removeCallbacks(effect)
-    flashOn = false
-    handler.post(effect)
+  /** Whole-strip fill; `light` = white text on a dark fill, else dark text. */
+  private fun paint(bg: GradientDrawable, fill: Int, light: Boolean) {
+    bg.setColor(fill)
+    bg.setStroke(0, Color.TRANSPARENT)
+    if (light) setText(TEXT, 0xE6F4F7FA.toInt()) else setText(DARK_TEXT, DARK_TEXT_SECONDARY)
   }
 
-  private fun parsePages(json: String): List<Page> = try {
-    val arr = JSONArray(json)
-    (0 until arr.length()).map { i ->
-      val o = arr.getJSONObject(i)
-      Page(o.optString("title"), o.optString("subtitle"), parse(o.optString("accentColor"), TEAL), o.optString("effect", "none"))
+  private fun setText(title: Int, subtitle: Int) {
+    titleView?.setTextColor(title)
+    subtitleView?.setTextColor(subtitle)
+  }
+
+  /** Steady colours: the alert's own fill, or the navy pill with a teal edge. */
+  private fun paintSteady(s: State, bg: GradientDrawable) {
+    when (s.effect) {
+      "police" -> paint(bg, POLICE_BLUE_FILL, light = true)
+      "camera" -> paint(bg, CAMERA_FILL, light = false)
+      "hazard" -> paint(bg, HAZARD_FILL, light = true)
+      "animal" -> paint(bg, ANIMAL_FILL, light = false)
+      else -> {
+        bg.setColor(SURFACE)
+        root?.let { bg.setStroke(dp(it.context, 2f), s.accent) }
+        setText(TEXT, TEXT_SECONDARY)
+      }
     }
+  }
+
+  /** Pill: wraps its text, smaller type. Expanded: nearly full width. */
+  private fun applySize(context: Context, compact: Boolean) {
+    val view = root ?: return
+    val lp = params ?: return
+    val metrics = context.resources.displayMetrics
+    lp.width = if (compact) WindowManager.LayoutParams.WRAP_CONTENT else metrics.widthPixels - dp(context, 24f)
+    titleView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 16f else 20f)
+    val padH = dp(context, if (compact) 14f else 16f)
+    val padV = dp(context, if (compact) 9f else 14f)
+    view.setPadding(padH, padV, padH, padV)
+    ping?.layoutParams = (ping?.layoutParams as? LinearLayout.LayoutParams)?.apply {
+      width = dp(context, if (compact) 26f else 38f)
+      height = width
+      marginEnd = dp(context, if (compact) 10f else 12f)
+    }
+    // The text column must not stretch in the pill.
+    (titleView?.parent as? View)?.layoutParams = LinearLayout.LayoutParams(
+      if (compact) LinearLayout.LayoutParams.WRAP_CONTENT else 0,
+      LinearLayout.LayoutParams.WRAP_CONTENT,
+      if (compact) 0f else 1f
+    )
+    try {
+      (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, lp)
+    } catch (e: Exception) {
+      Log.w(TAG, "resize failed", e)
+    }
+  }
+
+  private fun parseState(json: String): State? = try {
+    val o = JSONObject(json)
+    State(
+      o.optString("title"),
+      o.optString("subtitle"),
+      parse(o.optString("accentColor"), TEAL),
+      o.optString("effect", "none"),
+      o.optBoolean("compact", false),
+      if (o.isNull("flashKey")) null else o.optString("flashKey"),
+      parse(o.optString("dotColor"), TEAL),
+    )
   } catch (e: Exception) {
-    Log.w(TAG, "bad pages", e)
-    emptyList()
+    Log.w(TAG, "bad state", e)
+    null
   }
 
   @SuppressLint("ClickableViewAccessibility")

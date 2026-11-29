@@ -43,11 +43,10 @@ class RideOverlayModule : Module() {
       }
     }
 
-    // pagesJson: [{ title, subtitle, accentColor, effect }] - rotated here on
-    // a native timer, so it keeps cycling with JS throttled in the background.
-    Function("show") { pagesJson: String, dotColor: String ->
+    // stateJson: src/overlay/rideOverlayContent.ts RideOverlayState.
+    Function("show") { stateJson: String ->
       val ctx = context
-      main.post { RideOverlayWindow.show(ctx, pagesJson, dotColor) }
+      main.post { RideOverlayWindow.show(ctx, stateJson) }
     }
 
     Function("hide") {
