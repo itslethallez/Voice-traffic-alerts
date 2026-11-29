@@ -13,7 +13,9 @@ module.exports = {
     slug: 'voice-traffic-alerts',
     version: '1.0.0',
     orientation: 'default',
-    icon: './assets/shotgun-icon.png',
+    // Radar-ping app icon (design-reference/brand, rendered by
+    // scripts/brand/render_brand_assets.py). Opaque square - iOS rounds it.
+    icon: './assets/brand/app-icon.png',
     userInterfaceStyle: 'light',
     ios: {
       supportsTablet: true,
@@ -28,13 +30,11 @@ module.exports = {
     android: {
       package: 'com.itslethallez.voicetrafficalerts',
       adaptiveIcon: {
-        // Charcoal to match the token palette (colors.charcoal #0B0F12) —
-        // the old light blue peeked through on launchers that edge-mask
-        // the foreground image.
-        backgroundColor: '#0B0F12',
-        foregroundImage: './assets/shotgun-icon.png',
-        backgroundImage: './assets/android-icon-background.png',
-        monochromeImage: './assets/android-icon-monochrome.png',
+        // Ping on the brand surface navy (#151E2E); the monochrome layer
+        // is for Android 13+ themed icons.
+        backgroundColor: '#151E2E',
+        foregroundImage: './assets/brand/adaptive-foreground.png',
+        monochromeImage: './assets/brand/adaptive-monochrome.png',
       },
       predictiveBackGestureEnabled: false,
       // expo-location's background task hands fixes to expo-task-manager,
@@ -44,7 +44,7 @@ module.exports = {
       permissions: ['android.permission.RECEIVE_BOOT_COMPLETED'],
     },
     web: {
-      favicon: './assets/favicon.png',
+      favicon: './assets/brand/favicon.png',
     },
     // eas.json's build profiles reference an update channel, which needs
     // expo-updates installed and these two fields - eas-cli tried to
@@ -68,26 +68,26 @@ module.exports = {
         },
       ],
       'expo-font',
-      // Shotgun's banner over Waze / Google Maps (src/banner/). The
-      // crosshair glyph (white on clear, as Android requires) is the
-      // status-bar icon; teal
-      // matches tokens.colors.accent.
+      // Shotgun's banner over Waze / Google Maps (src/banner/) and the
+      // background-location notification share this status-bar icon: the
+      // radar ping as a plain white silhouette (Android requires one
+      // colour); teal matches tokens.colors.accent.
       [
         'expo-notifications',
         {
-          icon: './assets/notification-icon.png',
+          icon: './assets/brand/notification-icon.png',
           color: '#00E5D6',
         },
       ],
-      // The full SHOTGUN brand mark (dial + wordmark + motto) centred on
-      // charcoal - same ground the app shell paints behind the map.
+      // The radar-ping icon centred on the brand base navy - the same
+      // ground the app paints behind everything (tokens colors.background).
       [
         'expo-splash-screen',
         {
-          image: './assets/splash-logo.png',
-          imageWidth: 300,
+          image: './assets/brand/splash-icon.png',
+          imageWidth: 160,
           resizeMode: 'contain',
-          backgroundColor: '#0B0F12',
+          backgroundColor: '#0B1220',
         },
       ],
       // Android Notification Access is a special system setting. The app can

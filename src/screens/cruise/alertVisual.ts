@@ -26,9 +26,9 @@ const VISUALS: Record<AlertFilterCategory, AlertVisual> = {
   fixed_camera: { Icon: Cctv, color: colors.camera, onColor: colors.onCaution, tint: colors.cautionTint, headline: 'Speed camera ahead' },
   traffic: { Icon: Car, color: colors.critical, onColor: colors.night, tint: alpha(colors.critical, 0.18), headline: 'Heavy traffic ahead' },
   accident: { Icon: AlertTriangle, color: colors.critical, onColor: colors.night, tint: alpha(colors.critical, 0.18), headline: 'Crash ahead' },
-  closure: { Icon: Construction, color: colors.caution, onColor: colors.onCaution, tint: colors.cautionTint, headline: 'Road closed ahead' },
+  closure: { Icon: Construction, color: colors.critical, onColor: colors.night, tint: alpha(colors.critical, 0.18), headline: 'Road closed ahead' },
   roadkill: { Icon: PawPrint, color: colors.roadkill, onColor: colors.night, tint: alpha(colors.roadkill, 0.18), headline: 'Animal on the road ahead' },
-  hazard: { Icon: AlertTriangle, color: colors.caution, onColor: colors.onCaution, tint: colors.cautionTint, headline: 'Hazard ahead' },
+  hazard: { Icon: AlertTriangle, color: colors.critical, onColor: colors.night, tint: alpha(colors.critical, 0.18), headline: 'Hazard ahead' },
 };
 
 export function alertVisual(category: AlertFilterCategory): AlertVisual {

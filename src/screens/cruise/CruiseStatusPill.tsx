@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Settings as SettingsIcon, Volume2, VolumeX } from 'lucide-react-native';
 import { Column, Row } from '../../components/base/Layout';
+import { PingMark } from '../../components/brand/PingMark';
 import { colors, radii, shadows, sizes, spacing, typography } from '../../theme/tokens';
 import type { FeedState } from './feedState';
 
@@ -66,7 +67,10 @@ export function CruiseStatusPill({
         accessibilityLiveRegion="polite"
         accessibilityLabel={`${title}. ${subline}`}
       >
-        <View style={[styles.dot, { backgroundColor: DOT_COLOR[feedState] }]} />
+        {/* The brand ping doubles as the status dot: its centre takes the
+            feed-state colour, and the rings only pulse while live - a
+            stale or offline feed visibly stops "pinging". */}
+        <PingMark size={sizes.pingSm} dotColor={DOT_COLOR[feedState]} alertDot={false} animate={feedState === 'live'} />
         <Column flex={1}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
@@ -121,11 +125,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.roomy,
     ...shadows.chrome,
-  },
-  dot: {
-    width: sizes.statusDot,
-    height: sizes.statusDot,
-    borderRadius: radii.pill,
   },
   title: {
     fontFamily: typography.fontFamily.bodyBold,

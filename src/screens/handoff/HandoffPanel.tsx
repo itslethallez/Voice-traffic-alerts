@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PingSpinner } from '../../components/brand/PingMark';
 import { ChevronLeft, Map as MapIcon, MapPin, Navigation2, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { Column, Row, Stack } from '../../components/base/Layout';
 import { requestBannerPermission } from '../../banner/nativeBanner';
@@ -90,7 +91,7 @@ export function HandoffPanel() {
               {destination.label}
             </Text>
             <Row gap="xs" align="center">
-              {status === 'planning' ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+              {status === 'planning' ? <PingSpinner size={sizes.spinner} accessibilityLabel="Getting the route" /> : null}
               <Text style={[styles.summary, status === 'error' && styles.summaryError]} numberOfLines={2}>
                 {summary}
               </Text>
@@ -107,8 +108,8 @@ export function HandoffPanel() {
               <CountTile
                 value={onRoute.hazards}
                 label={onRoute.hazards === 1 ? 'hazard' : 'hazards'}
-                color={colors.roadkill}
-                tint={alpha(colors.roadkill, 0.16)}
+                color={colors.critical}
+                tint={alpha(colors.critical, 0.16)}
               />
             </Row>
             {/* Only what's been fetched so far is counted - say so, so a
@@ -144,7 +145,7 @@ export function HandoffPanel() {
         </Column>
 
         <Row gap="sm" align="center" style={styles.reassure}>
-          <ShieldCheck size={18} strokeWidth={2.2} color={colors.roadkill} />
+          <ShieldCheck size={18} strokeWidth={2.2} color={colors.allClear} />
           <Text style={styles.reassureText}>
             {bannersOff
               ? "Shotgun rides along and calls out what's ahead. Notifications are off, so it can't show alerts over your nav app."
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
   reassure: {
     padding: spacing.sm,
     borderRadius: radii.lg,
-    backgroundColor: alpha(colors.roadkill, 0.12),
+    backgroundColor: alpha(colors.allClear, 0.12),
   },
   reassureText: {
     flex: 1,

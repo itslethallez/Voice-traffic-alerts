@@ -4,6 +4,7 @@ import { ChevronLeft, Map as MapIcon, Radar, VolumeX } from 'lucide-react-native
 import type { LucideIcon } from 'lucide-react-native';
 import { Card } from '../components/base/Card';
 import { Column, Row, Stack } from '../components/base/Layout';
+import { Wordmark } from '../components/brand/Wordmark';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { RangeSlider } from '../components/RangeSlider';
 import { NAVIGATE_MODE_ENABLED } from '../config/featureFlags';
@@ -418,6 +419,10 @@ export function SettingsScreen({ onClose, notificationSource }: SettingsScreenPr
 
           <Column gap="xs">
             <SectionHeading title="About" />
+            {/* Attribution screen: brand lockup above the data credits. */}
+            <Card padding="md">
+              <Wordmark tagline />
+            </Card>
             <Card padding="md">
               <Row gap="sm" align="center">
                 <View style={[styles.tile, { backgroundColor: colors.surfaceInset }]}>

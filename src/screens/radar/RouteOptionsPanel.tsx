@@ -1,11 +1,12 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PingSpinner } from '../../components/brand/PingMark';
 import { Check, RotateCcw, X } from 'lucide-react-native';
 import { GlassView } from '../../components/base/GlassView';
 import { Column, Row, Stack } from '../../components/base/Layout';
 import { clearRouteOptions, confirmRouteSelection, loadRouteOptions, selectRouteOption } from '../../navigation/routeOptions';
 import { useRouteOptionsStore, type RouteOptionId } from '../../store/useRouteOptionsStore';
 import { useTripStore } from '../../store/useTripStore';
-import { alpha, colors, radii, spacing, typography } from '../../theme/tokens';
+import { alpha, colors, radii, sizes, spacing, typography } from '../../theme/tokens';
 import {
   buildRouteOptionReason,
   formatRouteDistance,
@@ -70,7 +71,7 @@ export function RouteOptionsPanel() {
 
         {status === 'loading' ? (
           <Row gap="sm" align="center">
-            <ActivityIndicator color={colors.accent} />
+            <PingSpinner size={sizes.spinner} accessibilityLabel="Getting routes" />
             <Text style={styles.statusText}>Finding routes…</Text>
           </Row>
         ) : null}

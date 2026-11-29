@@ -14,7 +14,7 @@ export type AlertPillType = AlertType;
  * handheld Camera, permanent infrastructure the mounted Cctv - distinct
  * glyphs, one colour family per the brand board), traffic and accidents
  * are the critical tier (red, reserved for the highest-severity types),
- * closures and hazards are caution (amber), roadkill/animal hazards get
+ * closures and hazards are coral with crashes (amber is cameras only), roadkill/animal hazards get
  * their own green. Only the police family carries an icon today - it's the family
  * that splits one colour three ways, so the glyph does the telling the
  * colour can't; the dot stays for everyone else.
@@ -27,9 +27,9 @@ const PILL_META: Record<AlertPillType, { label: string; color: string; icon?: Lu
   fixed_camera: { label: 'Fixed camera', color: colors.camera, icon: Cctv },
   traffic: { label: 'Traffic', color: colors.red, icon: Car },
   accident: { label: 'Accident', color: colors.red, icon: AlertTriangle },
-  closure: { label: 'Closure', color: colors.amber, icon: Construction },
+  closure: { label: 'Closure', color: colors.critical, icon: Construction },
   roadkill: { label: 'Roadkill', color: colors.roadkill, icon: PawPrint },
-  hazard: { label: 'Hazard', color: colors.amber, icon: AlertTriangle },
+  hazard: { label: 'Hazard', color: colors.critical, icon: AlertTriangle },
 };
 
 export interface AlertPillProps {
