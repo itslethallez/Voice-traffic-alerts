@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Search } from 'lucide-react-native';
+import { Navigation2, Search, X } from 'lucide-react-native';
 import type { WazeAlert } from '../api/waze/types';
 import type { SortedFacebookNotification } from '../notifications/sortFacebookNotification';
 import { policeSubtypeLabel } from '../api/waze/policeSubtype';
@@ -13,6 +13,12 @@ import { MapOverlayPanel } from '../components/base/MapOverlayPanel';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { startPerfMonitor, stopPerfMonitor } from '../diagnostics/frameRate';
 import { haversineDistance } from '../geo/distance';
+import { distanceToPolyline } from '../geo/routePolyline';
+import { endHandoff, driveWith } from '../handoff/handoffRuntime';
+import { NAV_APP_LABELS } from '../handoff/navApps';
+import { ON_ROUTE_CORRIDOR_M } from '../handoff/onRouteCounts';
+import { useHandoffStore } from '../store/useHandoffStore';
+import { HandoffPanel } from './handoff/HandoffPanel';
 import { visibleManualReportAlerts } from '../store/manualReportAlert';
 import { visibleNearbyReportAlerts } from '../store/nearbyReportAlert';
 import {
@@ -131,6 +137,10 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const bannerMessage = useTripStore((state) => state.bannerMessage);
   const alertsFetchedAtMs = useTripStore((state) => state.alertsFetchedAtMs);
   const pollMode = useTripStore((state) => state.pollMode);
+  const handoffStatus = useHandoffStore((state) => state.status);
+  const handoffDestination = useHandoffStore((state) => state.destination);
+  const handoffRoute = useHandoffStore((state) => state.route);
+  const handoffApp = useHandoffStore((state) => state.app);
   const latestAnnouncement = useTripStore((state) => state.recentAnnouncements[0] ?? null);
   const alertTypeFilters = useSettingsStore((state) => state.alertTypeFilters);
   const toggleAlertTypeFilter = useSettingsStore((state) => state.toggleAlertTypeFilter);
@@ -239,12 +249,23 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const peekHeight = sheetPeekHeight(showDestinationButton);
   const thingsLabel = nearbyItems.length === 1 ? '1 thing' : `${nearbyItems.length} things`;
 
+  const riding = handoffStatus === 'riding' && handoffDestination !== null;
+  const handoffSheetActive = handoffStatus === 'planning' || handoffStatus === 'ready' || handoffStatus === 'error';
+  /** While riding, rows on the handed-off route say so (mockup board 4). */
+  const isOnHandoffRoute = (alert: WazeAlert): boolean =>
+    riding &&
+    handoffRoute !== null &&
+    distanceToPolyline({ latitude: alert.latitude, longitude: alert.longitude }, handoffRoute.polyline) <=
+      ON_ROUTE_CORRIDOR_M;
+
   const renderRow = (item: NearbyAlertItem) => (
     <AheadRow
       alert={item.alert}
       category={item.filterCategory}
       title={rowTitle(item.alert, item.filterCategory)}
-      subtitle={`${alertAge(item.alert, now)} · ${alertSourceLabel(item.alert, item.filterCategory)}`}
+      subtitle={`${
+        isOnHandoffRoute(item.alert) ? 'On your route · ' : ''
+      }${alertAge(item.alert, now)} · ${alertSourceLabel(item.alert, item.filterCategory)}`}
       distanceMeters={item.distanceMeters}
       onPress={() => {
         // Drop the list back to its peek so the map can show the hazard -
@@ -256,7 +277,32 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
     />
   );
 
-  const destinationButton = showDestinationButton ? (
+  const destinationButton = riding ? (
+    <Row gap="xs" align="center">
+      <Pressable
+        onPress={() => (handoffApp ? void driveWith(handoffApp) : undefined)}
+        style={[styles.destinationButton, styles.ridingButton]}
+        accessibilityRole="button"
+        accessibilityLabel={`Riding shotgun to ${handoffDestination.label}. Open ${
+          handoffApp ? NAV_APP_LABELS[handoffApp] : 'navigation'
+        } again`}
+      >
+        <Navigation2 size={18} strokeWidth={2.2} color={colors.accent} />
+        <Text style={[styles.destinationLabel, styles.ridingLabel]} numberOfLines={1}>
+          {handoffApp ? `Back to ${NAV_APP_LABELS[handoffApp]}` : 'Riding shotgun'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => endHandoff('driver')}
+        style={styles.endButton}
+        accessibilityRole="button"
+        accessibilityLabel={`End trip to ${handoffDestination.label}`}
+      >
+        <X size={20} strokeWidth={2.2} color={colors.textPrimary} />
+        <Text style={styles.destinationLabel}>End</Text>
+      </Pressable>
+    </Row>
+  ) : showDestinationButton ? (
     <Pressable
       onPress={onOpenSearch}
       style={styles.destinationButton}
@@ -284,7 +330,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
         now={now}
         minimal
         navStatusBarHeight={navStatusBarHeight}
-        sheetPeekHeight={routeOptionsActive ? 0 : peekHeight}
+        sheetPeekHeight={routeOptionsActive || handoffSheetActive ? 0 : peekHeight}
         // The top panel sits spacing.compact below the inset; the map's own
         // overlays (heading chip, range badge) start a gap below it.
         topOverlayBottom={insets.top + spacing.compact + topChromeHeight + spacing.xs}
@@ -311,6 +357,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
                 muted={masterMute}
                 onToggleMute={toggleMasterMute}
                 onOpenSettings={onOpenSettings}
+                ridingTo={riding ? handoffDestination.label : null}
               />
             )}
 
@@ -349,6 +396,10 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
       {routeOptionsActive ? (
         <MapOverlayPanel edge="bottom" scrim>
           <RouteOptionsPanel />
+        </MapOverlayPanel>
+      ) : handoffSheetActive ? (
+        <MapOverlayPanel edge="bottom" scrim>
+          <HandoffPanel />
         </MapOverlayPanel>
       ) : (
         <>
@@ -530,6 +581,24 @@ const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.bodyBold,
     fontSize: typography.fontSize.body,
     color: colors.textPrimary,
+  },
+  ridingButton: {
+    flex: 1,
+    paddingHorizontal: spacing.md,
+    borderWidth: 2,
+    borderColor: colors.accent,
+  },
+  ridingLabel: {
+    flexShrink: 1,
+  },
+  endButton: {
+    height: sizes.chrome,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceControl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
   },
   intakeCard: {
     borderColor: alpha(colors.caution, 0.4),

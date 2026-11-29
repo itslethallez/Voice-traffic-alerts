@@ -1,3 +1,4 @@
+import type { NavAppId } from '../handoff/navApps';
 import { isAlertDistanceSetting, type AlertDistanceSetting } from '../engine/alertDistance';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -53,6 +54,7 @@ interface SettingsStore extends SettingsValues {
   toggleMasterMute: () => void;
   toggleRangeOnMap: () => void;
   setDefaultRouteType: (routeType: RouteType) => void;
+  setPreferredNavApp: (app: NavAppId) => void;
 }
 
 export const useSettingsStore = create<SettingsStore>()(
@@ -80,6 +82,7 @@ export const useSettingsStore = create<SettingsStore>()(
       toggleMasterMute: () => set((state) => ({ masterMute: !state.masterMute })),
       toggleRangeOnMap: () => set((state) => ({ showRangeOnMap: !state.showRangeOnMap })),
       setDefaultRouteType: (routeType) => set({ defaultRouteType: routeType }),
+      setPreferredNavApp: (app) => set({ preferredNavApp: app }),
     }),
     {
       name: 'voice-traffic-alerts/settings',

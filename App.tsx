@@ -24,6 +24,9 @@ import { NavigationSearchScreen } from './src/screens/NavigationSearchScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { useDriveLoop } from './src/screens/useDriveLoop';
 import { NAVIGATE_MODE_ENABLED } from './src/config/featureFlags';
+import { planHandoff } from './src/handoff/handoffRuntime';
+import { useHandoffStore } from './src/store/useHandoffStore';
+import { useTripStore } from './src/store/useTripStore';
 import { useFacebookNotificationSource } from './src/notifications/useFacebookNotificationSource';
 import { DesignSystemPreviewScreen } from './src/screens/DesignSystemPreviewScreen';
 import { hud } from './src/theme/colors';
@@ -97,7 +100,9 @@ export default function App() {
             <DriveScreen
               focusedAlert={focusedAlert}
               onFocusAlert={focusAlertOnMap}
-              onOpenSearch={NAVIGATE_MODE_ENABLED ? () => setShowNavigationSearch(true) : undefined}
+              // Cruise: the destination search hands off to the driver's nav
+              // app (Stage 4). Navigate (flagged off) keeps its own routes.
+              onOpenSearch={() => setShowNavigationSearch(true)}
               onOpenSettings={() => setTab('settings')}
             />
           </View>
@@ -109,10 +114,25 @@ export default function App() {
           </View>
         </View>
         <StatusBar style="light" />
-        {NAVIGATE_MODE_ENABLED && showNavigationSearch ? (
+        {showNavigationSearch ? (
           <View style={styles.screen}>
             <NavigationSearchScreen
               onClose={() => setShowNavigationSearch(false)}
+              onPick={
+                NAVIGATE_MODE_ENABLED
+                  ? undefined
+                  : (destination) => {
+                      const origin = useTripStore.getState().driverPosition;
+                      if (origin) {
+                        void planHandoff(origin, destination);
+                      } else {
+                        // No fix yet: still hand off - the nav app routes
+                        // from wherever the phone is; only the summary waits.
+                        useHandoffStore.getState().startPlanning(destination);
+                        useHandoffStore.getState().setError('Waiting for your location - you can still drive there.');
+                      }
+                    }
+              }
             />
           </View>
         ) : null}

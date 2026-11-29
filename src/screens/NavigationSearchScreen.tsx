@@ -27,12 +27,12 @@ import {
 } from 'lucide-react-native';
 import { fetchSearchSuggestions, retrieveSuggestion } from '../api/mapbox/client';
 import type { MapboxSearchSuggestion } from '../api/mapbox/types';
-import { GlassView } from '../components/base/GlassView';
 import { Column, Row, Stack } from '../components/base/Layout';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { loadRouteOptions } from '../navigation/routeOptions';
 import { useTripStore } from '../store/useTripStore';
-import { colors, radii, spacing, typography } from '../theme/tokens';
+import type { GeoPoint } from '../geo/types';
+import { colors, radii, shadows, sizes, spacing, typography } from '../theme/tokens';
 
 const SEARCH_DEBOUNCE_MS = 350;
 const MIN_QUERY_LENGTH = 3;
@@ -40,6 +40,9 @@ const RESULT_LIMIT = 8;
 
 interface NavigationSearchScreenProps {
   onClose: () => void;
+  /** Stage 4 handoff: when set, a confirmed pick goes here (Cruise ->
+   * "Drive with" sheet) instead of Navigate's route options. */
+  onPick?: (destination: { label: string; point: GeoPoint; address: string | null }) => void;
 }
 
 const FEATURE_TYPE_LABELS: Record<string, string> = {
@@ -119,7 +122,7 @@ function formatDistance(meters: number | undefined): string | null {
  * navigation/routeOptions.ts's loadRouteOptions - and this screen closes
  * back to the map, where the route-options panel takes over.
  */
-export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps) {
+export function NavigationSearchScreen({ onClose, onPick }: NavigationSearchScreenProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<MapboxSearchSuggestion[]>([]);
   const [searchState, setSearchState] = useState<'idle' | 'searching' | 'error'>('idle');
@@ -203,6 +206,17 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
         return;
       }
       const [longitude, latitude] = coordinates;
+      const label = suggestion.name_preferred ?? suggestion.name;
+      if (onPick) {
+        console.log(`[handoff] destination picked "${label}"`);
+        onPick({
+          label,
+          point: { latitude, longitude },
+          address: suggestion.place_formatted ?? suggestion.full_address ?? null,
+        });
+        onClose();
+        return;
+      }
       if (!driverPosition) {
         // Rows are disabled until a position exists, so this only fires
         // from the submit-shortcut path - never silently drop the pick.
@@ -212,11 +226,7 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
       // Stage B handoff: loadRouteOptions owns the fetch + hazard scoring
       // and drives the route-options panel on the map screen this closes
       // back to.
-      void loadRouteOptions(
-        driverPosition,
-        { latitude, longitude },
-        suggestion.name_preferred ?? suggestion.name
-      );
+      void loadRouteOptions(driverPosition, { latitude, longitude }, label);
       onClose();
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
@@ -245,16 +255,21 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
   return (
     <ScreenContainer edges={['top', 'left', 'right', 'bottom']}>
       <Stack gap="md" flex={1}>
-        <Row justify="space-between" align="center">
-          <Text style={styles.title}>NAVIGATE</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close destination search">
-            <GlassView intensity={40} dim={0.4} style={styles.closeButton}>
-              <X size={20} strokeWidth={2.2} color={colors.textPrimary} />
-            </GlassView>
+        <Row align="center" gap="sm">
+          <Pressable
+            onPress={onClose}
+            style={styles.closeButton}
+            accessibilityRole="button"
+            accessibilityLabel="Close destination search"
+          >
+            <X size={22} strokeWidth={2.2} color={colors.textPrimary} />
           </Pressable>
+          <Text style={styles.title} accessibilityRole="header">
+            {onPick ? 'Where to?' : 'Navigate'}
+          </Text>
         </Row>
 
-        <GlassView intensity={40} dim={0.45} style={styles.searchCard}>
+        <View style={styles.searchCard}>
           <Row gap="sm" align="center">
             <Search size={18} strokeWidth={2.2} color={colors.accent} />
             <TextInput
@@ -280,16 +295,16 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
               </Pressable>
             ) : null}
           </Row>
-        </GlassView>
+        </View>
 
-        {!driverPosition ? (
+        {!driverPosition && !onPick ? (
           <Text style={styles.notice}>Waiting for your location - needed to pick a route.</Text>
         ) : null}
         {searchState === 'error' ? <Text style={styles.errorText}>Search failed. Try again.</Text> : null}
         {retrieveError ? <Text style={styles.errorText}>{retrieveError}</Text> : null}
 
         {results.length > 0 ? (
-          <GlassView intensity={40} dim={0.4} style={styles.resultsCard}>
+          <View style={styles.resultsCard}>
             <FlatList
               data={results}
               keyExtractor={(item) => item.mapbox_id}
@@ -304,7 +319,7 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
                   <Pressable
                     style={({ pressed }) => [styles.resultRow, pressed && styles.resultRowPressed]}
                     onPress={() => void handleSelect(item)}
-                    disabled={retrievingId !== null || !driverPosition}
+                    disabled={retrievingId !== null || (!driverPosition && !onPick)}
                     accessibilityRole="button"
                     accessibilityLabel={`Set destination to ${item.name}`}
                   >
@@ -327,7 +342,7 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
                 );
               }}
             />
-          </GlassView>
+          </View>
         ) : showEmpty ? (
           <Text style={styles.notice}>No matches for "{query.trim()}".</Text>
         ) : null}
@@ -338,26 +353,25 @@ export function NavigationSearchScreen({ onClose }: NavigationSearchScreenProps)
 
 const styles = StyleSheet.create({
   title: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.title,
-    letterSpacing: typography.letterSpacing.eyebrow,
+    fontFamily: typography.fontFamily.heavy,
+    fontSize: typography.fontSize.heading,
     color: colors.textPrimary,
   },
   closeButton: {
-    width: 40,
-    height: 40,
+    width: sizes.chrome,
+    height: sizes.chrome,
     borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchCard: {
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.roomy,
+    minHeight: sizes.chrome,
+    justifyContent: 'center',
+    ...shadows.chrome,
   },
   input: {
     flex: 1,
@@ -385,9 +399,9 @@ const styles = StyleSheet.create({
   },
   resultsCard: {
     flex: 1,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
   },
   resultRow: {
     flexDirection: 'row',
@@ -415,8 +429,8 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   resultDistance: {
-    fontFamily: typography.fontFamily.display,
-    fontSize: typography.fontSize.bodyLarge,
+    fontFamily: typography.fontFamily.bodyBold,
+    fontSize: typography.fontSize.label,
     color: colors.textSecondary,
   },
 });

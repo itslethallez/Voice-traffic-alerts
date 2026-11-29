@@ -74,6 +74,7 @@ import {
 } from '../store/settingsDefaults';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTripStore } from '../store/useTripStore';
+import { checkHandoffArrival } from '../handoff/handoffArrival';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
   BRIEFING_FETCH_RETRY_INTERVAL_MS,
@@ -505,6 +506,8 @@ export function handleDriverUpdate(
   // A hung Google playback can't be timed out by a JS timer with the
   // screen off; every fix (which keeps arriving in the background) checks.
   checkGoogleTtsWatchdog(Date.now());
+  // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
+  checkHandoffArrival(driver.position);
   noteFixTiming(driver, nowMs);
 
   const generation = chainGeneration;
