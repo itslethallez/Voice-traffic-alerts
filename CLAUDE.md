@@ -131,13 +131,25 @@ a **Reroute button while riding** for the driver's own reroute.
 - Google Maps gets the via point as `waypoints=`; Waze and Apple Maps are
   sent to the via point, then "Carry on" sends them to the destination.
   Leaving the detour is spoken + bannered (never silent).
-- Shown as: spoken line, Shotgun card (`RerouteCard`), actionable
-  notification (Reroute / Keep going / Carry on) on both platforms, and a
-  hint on the Android strip. `[reroute]` log tag.
+- Shown as: spoken line, Shotgun card (`RerouteCard`), and over the nav
+  app: on Android the strip takes over with native **Reroute / Keep going**
+  (then **Carry on / Done**) buttons (`modules/ride-overlay`, `onAction`
+  event; "Display over other apps" lets Shotgun open the nav app from the
+  background); otherwise an actionable notification with the same buttons
+  (iPhone always). `[reroute]` log tag.
+- No new offer on a stale or offline feed. An offer is withdrawn inside
+  400 m, or once its alert has been missing for 5 fixes in a row (the
+  feed's ids shift between polls - one missing poll cancelled a real
+  offer on the emulator).
+- Owner chose this version over a parallel one pushed the same day
+  (`db639d0`, kept as branch `backup/stage-5-reroute-other`); its native
+  strip buttons and stale-feed rule were brought across.
 - Emulator 30 Nov: real closure offered over Google Maps (voice in
   background, notification buttons, strip hint), card Reroute opened Google
-  with the via point, driver Reroute replanned. Not yet confirmed on screen
-  that the Google Maps *app* shows the via stop; iPhone checks open.
+  with the via point, driver Reroute replanned. Rebuilt with the native
+  strip buttons: strip Reroute opened Google Maps, which **does show the
+  via stop** (Your location -> detour stop -> destination). Screens in
+  `design-reference/stage-5-screens/`. iPhone checks open.
 
 ## Current status (as of 30 Nov 2026)
 

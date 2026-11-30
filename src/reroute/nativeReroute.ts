@@ -5,6 +5,7 @@ import { presentBanner } from '../banner/bannerPresenter';
 import { openNavApp } from '../handoff/openNavApp';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { colors } from '../theme/tokens';
+import { isRideStripShowing } from '../overlay/nativeRideOverlay';
 import { acceptReroute, carryOn, declineReroute, setRerouteHost, type RerouteNotice } from './rerouteRuntime';
 
 /**
@@ -48,6 +49,11 @@ function ensureCategories(): Promise<void> {
 async function post(notice: RerouteNotice, categoryIdentifier: string): Promise<void> {
   // On screen, the card shows it with the same buttons.
   if (AppState.currentState === 'active') return;
+  // Android: the strip over the nav app already has the same buttons.
+  if (isRideStripShowing()) {
+    console.log('[reroute] notification skipped - the strip has the buttons');
+    return;
+  }
   if (!(await bannerPermissionGranted())) {
     console.log('[reroute] notification skipped - notifications are off (the voice still says it)');
     return;

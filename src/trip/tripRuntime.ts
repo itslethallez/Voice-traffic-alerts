@@ -80,7 +80,7 @@ import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
-import { resetReroute, rerouteStripHint, takeRerouteSpeech, updateReroute } from '../reroute/rerouteRuntime';
+import { resetReroute, rerouteStripState, takeRerouteSpeech, updateReroute } from '../reroute/rerouteRuntime';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
 import { simulatedRideAlerts } from '../dev/rideSimulation';
 import { feedStateFor } from '../screens/cruise/feedState';
@@ -519,7 +519,12 @@ export function handleDriverUpdate(
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
   // Stage 5: reroute offers and detour legs, screen on or off.
-  updateReroute(driver.position, nowMs, [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)]);
+  updateReroute(
+    driver.position,
+    nowMs,
+    [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)],
+    currentFeedState(nowMs) === 'live'
+  );
   noteJourneyStart(driver.speedKmh, nowMs);
   updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
@@ -843,17 +848,17 @@ function updateRideOverlay(position: DriverState['position'] | null, nowMs: numb
       driver: position,
       alerts: [...alertsCache.alerts, ...corridorAlerts, ...simulated],
       fixedCameras: trip.fixedCameras,
-      feedState: feedStateFor({
-        isOffline: trip.isOffline,
-        fetchedAtMs: alertsCache.fetchedAtMs,
-        pollMode: trip.pollMode,
-        nowMs,
-      }),
+      feedState: currentFeedState(nowMs),
       journeyStartedAtMs,
       nowMs,
-      rerouteHint: rerouteStripHint(),
+      reroute: rerouteStripState(position),
     })
   );
+}
+
+function currentFeedState(nowMs: number) {
+  const trip = useTripStore.getState();
+  return feedStateFor({ isOffline: trip.isOffline, fetchedAtMs: alertsCache.fetchedAtMs, pollMode: trip.pollMode, nowMs });
 }
 
 /** Stage 5: the reroute offer / carry-on / left-the-detour line, spoken

@@ -40,6 +40,21 @@ export interface RideOverlayState {
   flashKey: string | null;
   /** Ping centre: teal live, amber stale, coral offline. */
   dotColor: string;
+  /** Stage 5 strip buttons (native, Android); both '' = none. */
+  primaryLabel: string;
+  secondaryLabel: string;
+}
+
+/** Stage 5: a reroute offer or "carry on" takes the strip until it's
+ * answered - the buttons are the point. Built by rerouteRuntime. */
+export interface RideOverlayReroute {
+  title: string;
+  subtitle: string;
+  accentColor: string;
+  effect: OverlayEffect;
+  flashKey: string | null;
+  primaryLabel: string;
+  secondaryLabel: string;
 }
 
 /** Expand from the pill when the nearest thing on the route is this close. */
@@ -105,9 +120,8 @@ export interface RideOverlayInput {
    * pressed). null = not moving yet: no strip. */
   journeyStartedAtMs: number | null;
   nowMs: number;
-  /** Stage 5: a reroute offer or "carry on" is waiting - the strip says so
-   * (tapping the strip opens Shotgun, where the buttons are). */
-  rerouteHint?: string | null;
+  /** Stage 5: reroute offer / carry-on in play, or null. */
+  reroute?: RideOverlayReroute | null;
 }
 
 /** How long the strip greets the driver before switching to alerts. */
@@ -116,11 +130,12 @@ export const GREETING = "Shotgun's riding with you";
 
 export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | null {
   const state = buildRideOverlayBase(input);
-  const hint = input.rerouteHint;
-  if (!state || !hint || state.title === GREETING) return state;
-  // The pill grows a second line for it; an expanded alert keeps its
-  // title and puts the hint underneath.
-  return { ...state, compact: false, subtitle: hint };
+  const reroute = input.reroute;
+  if (!state || !reroute) return state;
+  // Degraded confidence is still said under the offer.
+  const feed =
+    input.feedState === 'offline' ? ' · Offline, alerts may be out of date' : input.feedState === 'stale' ? ' · Alerts not updating' : '';
+  return { ...state, ...reroute, subtitle: `${reroute.subtitle}${feed}`, compact: false };
 }
 
 function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null {
@@ -156,7 +171,7 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
         ? ' · Alerts not updating'
         : '';
   const dotColor = FEED_DOT[feedState];
-  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor };
+  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor, primaryLabel: '', secondaryLabel: '' };
 
   if (greeting) {
     return { ...base, title: GREETING, subtitle: `On this journey to ${ride.destination.label} · ${onRoute}${feed}`, compact: false };
@@ -185,6 +200,8 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
     compact: false,
     flashKey: `${next.id}:${urgent ? 'near' : 'ahead'}`,
     dotColor,
+    primaryLabel: '',
+    secondaryLabel: '',
   };
 }
 

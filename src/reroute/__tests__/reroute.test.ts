@@ -22,7 +22,8 @@ import {
   manualReroute,
   MISSING_FIXES_TO_WITHDRAW,
   OFF_DETOUR_FIXES,
-  rerouteStripHint,
+  handleStripAction,
+  rerouteStripState,
   resetReroute,
   setRerouteHost,
   setReroutePlanner,
@@ -271,7 +272,7 @@ describe('reroute runtime', () => {
     expect(useRerouteStore.getState().leg?.phase).toBe('past-via');
     expect(fake.carryOns).toEqual(['Carry on to Adelaide Oval']);
     expect(takeRerouteSpeech(Date.now())).toMatch(/Tap carry on and I'll set Waze back to Adelaide Oval/);
-    expect(rerouteStripHint()).toBe('Around it · tap to carry on');
+    expect(rerouteStripState(north(1900, 400))).toMatchObject({ title: 'Carry on to Adelaide Oval', primaryLabel: 'Carry on', secondaryLabel: 'Done' });
     expect(await carryOn('card')).toBe(true);
     expect(fake.opened[1]).toEqual({ app: 'waze', destination: DESTINATION, via: null });
     expect(useRerouteStore.getState().leg).toBeNull();
@@ -293,7 +294,12 @@ describe('reroute runtime', () => {
     startRide('google');
     updateReroute(north(0), 1_000, [crash]);
     await flush();
-    expect(rerouteStripHint()).toBe('Crash: reroute? Adds about 3 min · tap to choose');
+    expect(rerouteStripState(north(0))).toMatchObject({
+      title: 'Crash · 3.0 km',
+      subtitle: 'Go around it? Adds about 3 min',
+      primaryLabel: 'Reroute',
+      secondaryLabel: 'Keep going',
+    });
     // One poll without it (ids shift between polls) is not enough...
     updateReroute(north(100), 2_000, []);
     expect(useRerouteStore.getState().offer).not.toBeNull();
@@ -303,6 +309,31 @@ describe('reroute runtime', () => {
     // ...but gone for several fixes in a row, it is withdrawn.
     for (let i = 0; i < MISSING_FIXES_TO_WITHDRAW; i++) updateReroute(north(120 + i), 4_000 + i, []);
     expect(useRerouteStore.getState().offer).toBeNull();
+  });
+
+  it('makes no new offer while the feed is stale or offline', async () => {
+    startRide('google');
+    const planner = jest.fn(async () => OK_DETOUR);
+    setReroutePlanner(planner);
+    updateReroute(north(0), 1_000, [crash], false);
+    await flush();
+    expect(planner).not.toHaveBeenCalled();
+    updateReroute(north(10), 2_000, [crash], true);
+    await flush();
+    expect(planner).toHaveBeenCalledTimes(1);
+  });
+
+  it('strip buttons: Reroute / Keep going, then Carry on / Done', async () => {
+    startRide('waze');
+    updateReroute(north(0), 1_000, [crash]);
+    await flush();
+    handleStripAction('primary');
+    await flush();
+    expect(fake.opened[0]).toEqual({ app: 'waze', destination: north(2000, 400), via: null });
+    updateReroute(north(2000, 400), 2_000, [crash]);
+    handleStripAction('secondary');
+    expect(useRerouteStore.getState().leg).toBeNull();
+    expect(fake.opened).toHaveLength(1);
   });
 
   it("the driver's own Reroute replans to the destination whatever is ahead", async () => {
@@ -339,18 +370,54 @@ describe('reroute links, wording and strip', () => {
     expect(addedLabel(10)).toBe('About the same time');
   });
 
-  it('puts the hint on the strip', () => {
+  it('never puts a reroute under a police or camera headline', () => {
+    // Emulator 30 Nov: an early version showed "Police · 600 m" with
+    // "Reroute?" beneath it - reads as a reroute for police. The offer
+    // must replace the whole strip, title included.
+    const state = buildRideOverlay({
+      ride: { status: 'riding', destination: { label: 'Adelaide Oval' }, route: { polyline: ROUTE } },
+      driver: north(0),
+      alerts: [alert({ alert_id: 'p', type: 'POLICE', at: north(600) })],
+      fixedCameras: [],
+      journeyStartedAtMs: 0,
+      nowMs: 60_000,
+      feedState: 'live',
+      reroute: {
+        title: 'Crash · 2.4 km',
+        subtitle: 'Go around it? Adds about 1 min',
+        accentColor: '#FF5A5F',
+        effect: 'hazard',
+        flashKey: 'c:offer',
+        primaryLabel: 'Reroute',
+        secondaryLabel: 'Keep going',
+      },
+    });
+    expect(state?.title).toBe('Crash · 2.4 km');
+    expect(state?.effect).toBe('hazard');
+    expect(`${state?.title} ${state?.subtitle}`).not.toMatch(/police|camera/i);
+  });
+
+  it('lets an offer take the strip, with its buttons', () => {
     const state = buildRideOverlay({
       ride: { status: 'riding', destination: { label: 'Adelaide Oval' }, route: { polyline: ROUTE } },
       driver: north(0),
       alerts: [],
       fixedCameras: [],
-      feedState: 'live',
       journeyStartedAtMs: 0,
       nowMs: 60_000,
-      rerouteHint: 'Reroute? Adds about 3 min · tap to choose',
+      feedState: 'stale',
+      reroute: {
+        title: 'Crash · 2.1 km',
+        subtitle: 'Go around it? Adds about 3 min',
+        accentColor: '#FF5A5F',
+        effect: 'hazard',
+        flashKey: 'a1:offer',
+        primaryLabel: 'Reroute',
+        secondaryLabel: 'Keep going',
+      },
     });
-    expect(state?.subtitle).toBe('Reroute? Adds about 3 min · tap to choose');
-    expect(state?.compact).toBe(false);
+    expect(state).toMatchObject({ title: 'Crash · 2.1 km', compact: false, primaryLabel: 'Reroute', secondaryLabel: 'Keep going' });
+    // A stale feed is still disclosed under the offer.
+    expect(state?.subtitle).toBe('Go around it? Adds about 3 min · Alerts not updating');
   });
 });

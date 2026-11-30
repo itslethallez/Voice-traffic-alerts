@@ -128,7 +128,7 @@ describe('presentOverlay', () => {
   it('only passes changes on', () => {
     const seen: unknown[] = [];
     setOverlayPresenter((s) => seen.push(s));
-    const s = { title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const, compact: false, flashKey: null, dotColor: '#000000' };
+    const s = { title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const, compact: false, flashKey: null, dotColor: '#000000', primaryLabel: '', secondaryLabel: '' };
     presentOverlay(s);
     presentOverlay({ ...s });
     presentOverlay(null);

@@ -1,6 +1,8 @@
 import type { WazeAlert } from '../api/waze/types';
 import { haversineDistance } from '../geo/distance';
 import { projectAlong } from '../geo/alongRoute';
+import { formatMeters, type RideOverlayReroute } from '../overlay/rideOverlayContent';
+import { colors } from '../theme/tokens';
 import type { GeoPoint } from '../geo/types';
 import { NAV_APP_LABELS, supportsVia, type NavAppId } from '../handoff/navApps';
 import { useHandoffStore, type HandoffDestination } from '../store/useHandoffStore';
@@ -33,6 +35,8 @@ import {
  * Plain TypeScript: opening apps and actionable notifications come through
  * RerouteHost, installed by nativeReroute.ts at startup.
  */
+export type RerouteSource = 'card' | 'notification' | 'strip';
+
 export interface RerouteNotice {
   title: string;
   body: string | null;
@@ -110,7 +114,9 @@ export function resetReroute(): void {
 }
 
 /** Called on every fix (tripRuntime.handleDriverUpdate). */
-export function updateReroute(position: GeoPoint, nowMs: number, alerts: readonly WazeAlert[]): void {
+/** `feedLive`: no new offer on a stale or offline feed - the alert may
+ * already be gone, and a detour for nothing costs the driver time. */
+export function updateReroute(position: GeoPoint, nowMs: number, alerts: readonly WazeAlert[], feedLive = true): void {
   const ride = useHandoffStore.getState();
   if (ride.status !== 'riding' || !ride.destination || !ride.route || ride.route.polyline.length < 2) {
     if (rideDestination !== null || useRerouteStore.getState().offer || useRerouteStore.getState().leg) resetReroute();
@@ -123,7 +129,7 @@ export function updateReroute(position: GeoPoint, nowMs: number, alerts: readonl
   lastPosition = position;
   trackLeg(position);
   withdrawStaleOffer(position, alerts);
-  maybeOffer(position, nowMs, alerts);
+  if (feedLive) maybeOffer(position, nowMs, alerts);
 }
 
 /** What the voice should say next, if anything (spoken by tripRuntime in
@@ -259,7 +265,7 @@ function placeQueryFor(destination: HandoffDestination): string {
 }
 
 /** Reroute (card button or notification action). */
-export async function acceptReroute(source: 'card' | 'notification'): Promise<boolean> {
+export async function acceptReroute(source: RerouteSource): Promise<boolean> {
   const { offer } = useRerouteStore.getState();
   const ride = useHandoffStore.getState();
   if (!offer || !ride.app || !ride.destination || ride.status !== 'riding') return false;
@@ -282,7 +288,7 @@ export async function acceptReroute(source: 'card' | 'notification'): Promise<bo
 }
 
 /** Keep going. */
-export function declineReroute(source: 'card' | 'notification'): void {
+export function declineReroute(source: RerouteSource): void {
   const { offer } = useRerouteStore.getState();
   if (!offer) return;
   console.log(`[reroute] declined (${source}) id=${offer.alertId}`);
@@ -291,7 +297,7 @@ export function declineReroute(source: 'card' | 'notification'): void {
 }
 
 /** Second leg for Waze / Apple Maps: on to the real destination. */
-export async function carryOn(source: 'card' | 'notification'): Promise<boolean> {
+export async function carryOn(source: RerouteSource): Promise<boolean> {
   const { leg } = useRerouteStore.getState();
   const ride = useHandoffStore.getState();
   if (!leg || leg.phase !== 'past-via' || !ride.destination) return false;
@@ -337,11 +343,49 @@ export async function manualReroute(): Promise<boolean> {
   return true;
 }
 
-/** Second line for the Android strip while an offer or carry-on waits. */
-export function rerouteStripHint(): string | null {
+/** The Android strip while an offer or carry-on waits: it names the
+ * offered alert itself (the strip's own lead may be a different one) and
+ * carries the two buttons. */
+export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute | null {
   const { offer, leg } = useRerouteStore.getState();
-  // Names what it's about: the strip's headline may be a different alert.
-  if (offer) return `${rerouteTitle(offer.reason)}: reroute? ${addedLabel(offer.detour.addedSeconds)} · tap to choose`;
-  if (leg?.phase === 'past-via') return 'Around it · tap to carry on';
+  if (offer) {
+    const route = useHandoffStore.getState().route?.polyline;
+    const ahead = position && route ? Math.max(0, aheadOnRoute(offer.alertPoint, position, route).ahead) : null;
+    return {
+      title: ahead !== null ? `${rerouteTitle(offer.reason)} · ${formatMeters(ahead)}` : rerouteTitle(offer.reason),
+      subtitle: `Go around it? ${addedLabel(offer.detour.addedSeconds)}`,
+      accentColor: offer.reason === 'animal' ? colors.roadkill : colors.critical,
+      effect: offer.reason === 'animal' ? 'animal' : 'hazard',
+      flashKey: `${offer.alertId}:offer`,
+      primaryLabel: 'Reroute',
+      secondaryLabel: 'Keep going',
+    };
+  }
+  if (leg?.phase === 'past-via') {
+    const destination = useHandoffStore.getState().destination?.label ?? 'your destination';
+    return {
+      title: carryOnTitle(destination),
+      subtitle: `You're around the ${rerouteNoun(leg.reason)}`,
+      accentColor: colors.accent,
+      effect: 'none',
+      flashKey: null,
+      primaryLabel: 'Carry on',
+      secondaryLabel: 'Done',
+    };
+  }
   return null;
+}
+
+/** A strip button: what it means depends on what the strip is showing. */
+export function handleStripAction(action: 'primary' | 'secondary'): void {
+  const { offer, leg } = useRerouteStore.getState();
+  if (offer) {
+    if (action === 'primary') void acceptReroute('strip');
+    else declineReroute('strip');
+    return;
+  }
+  if (leg?.phase === 'past-via') {
+    if (action === 'primary') void carryOn('strip');
+    else dismissCarryOn();
+  }
 }

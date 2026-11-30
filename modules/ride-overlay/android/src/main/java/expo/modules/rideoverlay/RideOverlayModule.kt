@@ -25,6 +25,17 @@ class RideOverlayModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RideOverlay")
 
+    // Stage 5: Reroute / Keep going pressed on the strip.
+    Events("onAction")
+
+    OnCreate {
+      RideOverlayWindow.onAction = { action -> sendEvent("onAction", mapOf("action" to action)) }
+    }
+
+    OnDestroy {
+      RideOverlayWindow.onAction = null
+    }
+
     AsyncFunction<Boolean>("canDrawOverlaysAsync") {
       Settings.canDrawOverlays(context)
     }
