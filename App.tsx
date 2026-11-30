@@ -29,7 +29,8 @@ import { useHandoffStore } from './src/store/useHandoffStore';
 import { useTripStore } from './src/store/useTripStore';
 import { useFacebookNotificationSource } from './src/notifications/useFacebookNotificationSource';
 import { DesignSystemPreviewScreen } from './src/screens/DesignSystemPreviewScreen';
-import { hud } from './src/theme/colors';
+import { PingSpinner } from './src/components/brand/PingMark';
+import { colors, sizes } from './src/theme/tokens';
 
 const REPORT_FOCUS_DURATION_MS = 5000;
 
@@ -80,7 +81,12 @@ export default function App() {
   };
 
   if (!fontsLoaded) {
-    return <View style={styles.loading} />;
+    // Fonts still loading: the ping on brand navy, same as the splash.
+    return (
+      <View style={styles.loading}>
+        <PingSpinner size={sizes.pingLg} accessibilityLabel="Starting Shotgun" />
+      </View>
+    );
   }
 
   if (SHOW_DESIGN_SYSTEM_PREVIEW) {
@@ -144,7 +150,7 @@ export default function App() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: hud.ground,
+    backgroundColor: colors.background,
   },
   content: {
     flex: 1,
@@ -161,6 +167,8 @@ const styles = StyleSheet.create({
   },
   loading: {
     flex: 1,
-    backgroundColor: hud.ground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
   },
 });

@@ -10,6 +10,8 @@ import './src/background/locationTask';
 // (src/banner/bannerPresenter.ts) - also at module scope, so a background
 // relaunch with no component tree still gets banners.
 import './src/banner/nativeBanner';
+// Same for the Riding shotgun strip over the nav app (Android overlay).
+import './src/overlay/nativeRideOverlay';
 
 import App from './App';
 

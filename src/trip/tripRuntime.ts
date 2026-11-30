@@ -79,6 +79,10 @@ import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
+import { presentOverlay } from '../overlay/overlayPresenter';
+import { buildRideOverlay } from '../overlay/rideOverlayContent';
+import { simulatedRideAlerts } from '../dev/rideSimulation';
+import { feedStateFor } from '../screens/cruise/feedState';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
   BRIEFING_FETCH_RETRY_INTERVAL_MS,
@@ -512,6 +516,8 @@ export function handleDriverUpdate(
   checkGoogleTtsWatchdog(Date.now());
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
+  noteJourneyStart(driver.speedKmh, nowMs);
+  updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
 
   const generation = chainGeneration;
@@ -588,6 +594,9 @@ const BRIEFING_SUBURB_WAIT_MS = 1500;
  * targets, so a camera or police report on a nearby-but-off-route street
  * doesn't warn mid-navigation.
  */
+/** Cameras this close together are one site for warning purposes. */
+const COLOCATED_CAMERA_M = 80;
+
 async function checkSpeedCameraWarning(
   driver: DriverState,
   nowMs: number,
@@ -653,9 +662,20 @@ async function checkSpeedCameraWarning(
     // permanently silence it for the rest of the trip. Leaving the
     // checkpoint unmarked lets selectSpeedCameraWarning() offer it again on
     // the next GPS update instead.
-    const fired = speedWarningFiredCheckpoints.get(warning.target.id) ?? new Set<SpeedWarningCheckpoint>();
-    fired.add(warning.checkpoint);
-    speedWarningFiredCheckpoints.set(warning.target.id, fired);
+    // One warning covers every camera at that spot: SAPOL lists some sites
+    // once per direction (e.g. sapol-113 / sapol-119 at the same corner),
+    // which otherwise said the same sentence twice back to back.
+    const markFired = (id: string) => {
+      const fired = speedWarningFiredCheckpoints.get(id) ?? new Set<SpeedWarningCheckpoint>();
+      fired.add(warning.checkpoint);
+      speedWarningFiredCheckpoints.set(id, fired);
+    };
+    markFired(warning.target.id);
+    for (const camera of cameras) {
+      if (camera.id !== warning.target.id && haversineDistance(camera.position, warning.target.position) <= COLOCATED_CAMERA_M) {
+        markFired(camera.id);
+      }
+    }
   } catch (error) {
     console.warn(`[speech] speed camera warning TTS failed for ${warning.target.id}`, error);
   }
@@ -700,7 +720,7 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
     ? { polyline: remainingRoutePolyline, corridorMeters: NAV_ROUTE_CORRIDOR_METERS }
     : undefined;
 
-  const announceableSource = [...alertsCache.alerts, ...corridorAlerts];
+  const announceableSource = [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)];
   const radiusFor = alertDistanceFor(settings.alertDistance);
   // Road matching (road/roadContextRuntime.ts) decides ahead / nearby /
   // behind. Pre-select with its wider cone, so an alert on your own road
@@ -764,6 +784,70 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
   await checkSpeedCameraWarning(driver, nowMs, settings, routeCorridor);
   await discloseRoadMatchingState(settings);
   await discloseLocationGaps(settings);
+}
+
+/**
+ * The "Riding shotgun" strip over the nav app (Android overlay): rebuilt on
+ * every fix - muted or not, since a muted driver needs it most - and only
+ * passed on when it changes (overlay/overlayPresenter.ts).
+ */
+/** Above this, a handed-off ride counts as under way and the strip shows. */
+const JOURNEY_START_SPEED_KMH = 10;
+let journeyStartedAtMs: number | null = null;
+/** Dev drive-test aid: EXPO_PUBLIC_BANNER_DEMO=1 shows the strip without
+ * moving (the emulator's simulated GPS can't always drive). */
+const OVERLAY_DEMO =
+  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1';
+
+function noteJourneyStart(speedKmh: number, nowMs: number): void {
+  if (useHandoffStore.getState().status !== 'riding') {
+    journeyStartedAtMs = null;
+    return;
+  }
+  if (journeyStartedAtMs === null && (speedKmh >= JOURNEY_START_SPEED_KMH || OVERLAY_DEMO)) {
+    journeyStartedAtMs = nowMs;
+    console.log(`[overlay] journey under way (${Math.round(speedKmh)} km/h) - strip on`);
+  }
+}
+
+/** Ride just started (or the app needs it now): build from the last known
+ * position instead of waiting for the next fix. */
+export function refreshRideOverlay(): void {
+  const trip = useTripStore.getState();
+  noteJourneyStart(trip.driverSpeedKmh ?? 0, Date.now());
+  updateRideOverlay(trip.driverPosition, Date.now());
+}
+
+/** Dev demo only (EXPO_PUBLIC_BANNER_DEMO=1): the sample police / camera /
+ * crash / animal placed on a handed-off route, so a simulated drive
+ * (scripts/dev/sim_drive.py) gets spoken alerts, banners and the strip. */
+function demoRideAlerts(position: DriverState['position'] | null): WazeAlert[] {
+  if (!OVERLAY_DEMO) return [];
+  const ride = useHandoffStore.getState();
+  return ride.status === 'riding' ? simulatedRideAlerts(position, ride.route?.polyline ?? null) : [];
+}
+
+function updateRideOverlay(position: DriverState['position'] | null, nowMs: number): void {
+  const trip = useTripStore.getState();
+  const ride = useHandoffStore.getState();
+  // Dev demo only: sample police / camera / crash / animal on the route.
+  const simulated = demoRideAlerts(position);
+  presentOverlay(
+    buildRideOverlay({
+      ride,
+      driver: position,
+      alerts: [...alertsCache.alerts, ...corridorAlerts, ...simulated],
+      fixedCameras: trip.fixedCameras,
+      feedState: feedStateFor({
+        isOffline: trip.isOffline,
+        fetchedAtMs: alertsCache.fetchedAtMs,
+        pollMode: trip.pollMode,
+        nowMs,
+      }),
+      journeyStartedAtMs,
+      nowMs,
+    })
+  );
 }
 
 /** Moving, and no fix for this long: the phone is holding location back

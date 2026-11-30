@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronLeft, Map as MapIcon, MapPin, Navigation2, ShieldCheck, type LucideIcon } from 'lucide-react-native';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PingSpinner } from '../../components/brand/PingMark';
+import { ChevronLeft, Layers, Map as MapIcon, MapPin, Navigation2, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { Column, Row, Stack } from '../../components/base/Layout';
 import { requestBannerPermission } from '../../banner/nativeBanner';
+import { openOverlaySettings, overlayPermissionGranted, overlaySupported } from '../../overlay/nativeRideOverlay';
 import { driveWith, endHandoff } from '../../handoff/handoffRuntime';
 import { NAV_APP_LABELS, orderedNavApps, type NavAppId } from '../../handoff/navApps';
 import { useHandoffStore } from '../../store/useHandoffStore';
@@ -42,6 +44,18 @@ export function HandoffPanel() {
   const preferred = useSettingsStore((state) => state.preferredNavApp);
   const [openFailed, setOpenFailed] = useState<NavAppId | null>(null);
   const [bannersOff, setBannersOff] = useState(false);
+  // Android only: the always-on strip over the nav app needs "Display over
+  // other apps". Re-checked when the driver comes back from Settings.
+  const [overlayOff, setOverlayOff] = useState(false);
+  useEffect(() => {
+    if (!overlaySupported()) return;
+    const check = () => void overlayPermissionGranted().then((granted) => setOverlayOff(!granted));
+    check();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') check();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Banners over the nav app need notification permission - ask now, the
   // moment it starts to matter, and say plainly if it's off.
@@ -90,7 +104,7 @@ export function HandoffPanel() {
               {destination.label}
             </Text>
             <Row gap="xs" align="center">
-              {status === 'planning' ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+              {status === 'planning' ? <PingSpinner size={sizes.spinner} accessibilityLabel="Getting the route" /> : null}
               <Text style={[styles.summary, status === 'error' && styles.summaryError]} numberOfLines={2}>
                 {summary}
               </Text>
@@ -107,8 +121,8 @@ export function HandoffPanel() {
               <CountTile
                 value={onRoute.hazards}
                 label={onRoute.hazards === 1 ? 'hazard' : 'hazards'}
-                color={colors.roadkill}
-                tint={alpha(colors.roadkill, 0.16)}
+                color={colors.critical}
+                tint={alpha(colors.critical, 0.16)}
               />
             </Row>
             {/* Only what's been fetched so far is counted - say so, so a
@@ -143,8 +157,25 @@ export function HandoffPanel() {
           ) : null}
         </Column>
 
+        {overlayOff ? (
+          <Pressable
+            onPress={openOverlaySettings}
+            style={styles.overlayAsk}
+            accessibilityRole="button"
+            accessibilityLabel="Show Shotgun over your nav app. Opens Android settings to allow Display over other apps."
+          >
+            <Layers size={18} strokeWidth={2.2} color={colors.accent} />
+            <Column flex={1} gap="xxs">
+              <Text style={styles.overlayAskTitle}>Show Shotgun over your nav app</Text>
+              <Text style={styles.reassureText}>
+                Keeps the next alert on screen while you drive. Allow "Display over other apps" for Shotgun.
+              </Text>
+            </Column>
+          </Pressable>
+        ) : null}
+
         <Row gap="sm" align="center" style={styles.reassure}>
-          <ShieldCheck size={18} strokeWidth={2.2} color={colors.roadkill} />
+          <ShieldCheck size={18} strokeWidth={2.2} color={colors.allClear} />
           <Text style={styles.reassureText}>
             {bannersOff
               ? "Shotgun rides along and calls out what's ahead. Notifications are off, so it can't show alerts over your nav app."
@@ -258,10 +289,26 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.caption,
     color: colors.accent,
   },
+  overlayAsk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radii.lg,
+    borderWidth: 2,
+    borderColor: colors.accent,
+    backgroundColor: colors.surfaceRaised,
+    minHeight: sizes.button,
+  },
+  overlayAskTitle: {
+    fontFamily: typography.fontFamily.bodyBold,
+    fontSize: typography.fontSize.label,
+    color: colors.textPrimary,
+  },
   reassure: {
     padding: spacing.sm,
     borderRadius: radii.lg,
-    backgroundColor: alpha(colors.roadkill, 0.12),
+    backgroundColor: alpha(colors.allClear, 0.12),
   },
   reassureText: {
     flex: 1,

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View, Image } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PingMark } from '../components/brand/PingMark';
+import { sizes } from '../theme/tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { compassDirection } from '../geo/bearing';
@@ -95,7 +97,7 @@ export function HistoryScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <Image source={require('../../assets/shotgun-icon.png')} style={styles.brandIcon} resizeMode="contain" />
+            <PingMark size={sizes.pingLg} />
             <Text style={styles.title}>HISTORY</Text>
             <View style={styles.headerSpacer} />
             <Text style={styles.count}>{totalCount}</Text>
@@ -305,11 +307,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 10,
-  },
-  brandIcon: {
-    width: 40,
-    height: 40,
-    marginRight: 4,
   },
   title: {
     fontFamily: fontFamily.black,

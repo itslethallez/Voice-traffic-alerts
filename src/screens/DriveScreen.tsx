@@ -21,7 +21,7 @@ import { HandoffPanel } from './handoff/HandoffPanel';
 import { visibleManualReportAlerts } from '../store/manualReportAlert';
 import { visibleNearbyReportAlerts } from '../store/nearbyReportAlert';
 import {
-  ALERT_FILTER_CATEGORIES,
+  ACTIVE_ALERT_FILTER_CATEGORIES,
   visibleTypesFromFilters,
   wazeTypeToAlertFilter,
   type AlertFilterCategory,
@@ -437,7 +437,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
                 ListHeaderComponent={
                   <Stack gap="sm" style={styles.listHeader}>
                     <Row gap="xs" wrap>
-                      {ALERT_FILTER_CATEGORIES.map((category) => {
+                      {ACTIVE_ALERT_FILTER_CATEGORIES.map((category) => {
                         const enabled = alertTypeFilters[category];
                         return (
                           <Pressable

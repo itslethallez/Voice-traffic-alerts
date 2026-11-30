@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PingSpinner } from '../components/brand/PingMark';
 import {
   BedDouble,
   Building2,
@@ -208,7 +209,7 @@ export function NavigationSearchScreen({ onClose, onPick }: NavigationSearchScre
       const [longitude, latitude] = coordinates;
       const label = suggestion.name_preferred ?? suggestion.name;
       if (onPick) {
-        console.log(`[handoff] destination picked "${label}"`);
+        console.log(`[handoff] destination picked "${label}" at ${latitude.toFixed(6)},${longitude.toFixed(6)}`);
         onPick({
           label,
           point: { latitude, longitude },
@@ -288,7 +289,7 @@ export function NavigationSearchScreen({ onClose, onPick }: NavigationSearchScre
               accessibilityLabel="Destination search"
             />
             {searchState === 'searching' ? (
-              <ActivityIndicator size="small" color={colors.accent} />
+              <PingSpinner size={sizes.spinner} accessibilityLabel="Searching" />
             ) : query.length > 0 ? (
               <Pressable onPress={clearQuery} hitSlop={12} accessibilityRole="button" accessibilityLabel="Clear search">
                 <X size={16} strokeWidth={2.2} color={colors.textSecondary} />
@@ -334,7 +335,7 @@ export function NavigationSearchScreen({ onClose, onPick }: NavigationSearchScre
                       </Text>
                     </Column>
                     {isRetrieving ? (
-                      <ActivityIndicator size="small" color={colors.accent} />
+                      <PingSpinner size={sizes.spinner} accessibilityLabel="Searching" />
                     ) : distance ? (
                       <Text style={styles.resultDistance}>{distance}</Text>
                     ) : null}

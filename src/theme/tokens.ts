@@ -1,8 +1,11 @@
 /**
  * Shotgun design-system tokens — the single source of truth for the UI.
  *
- * Stage 8 visual refresh (Nov 2026): values come from the "Shotgun
- * Redesign" mockup canvas ("dark, warm, on your side" — boards 1 Cruise
+ * Stage 8 visual refresh (Nov 2026): layout from the "Shotgun Redesign"
+ * mockup canvas; colours from the brand palette in
+ * design-reference/BUILD-PLAN.md (30 Nov 2026 decision: navy base and
+ * surface, coral crashes, police keeps its own blue, roadkill green for
+ * animals, a separate all-clear green). Earlier note: values came from the mockup canvas ("dark, warm, on your side" — boards 1 Cruise
  * and 2 Live alert). Every pre-refresh key is kept (26 files import
  * these) but now resolves to the mockup's palette and type, so screens
  * not yet rebuilt pick up the new look without a rename. The legacy
@@ -11,51 +14,53 @@
  */
 
 const palette = {
-  /** Map ground / app background (mockup #10171A). */
-  charcoal: '#10171A',
+  /** App background - brand base navy. */
+  charcoal: '#0B1220',
   /** Deepest ground — lock-screen / full-bleed night backdrop. */
-  night: '#0B1214',
+  night: '#070C16',
   /** Floating chrome: status pill, sheet, round buttons. */
-  asphalt: '#1A2328',
+  asphalt: '#151E2E',
   /** Hairlines, the sheet grabber, disabled tracks. */
-  slate: '#3A474C',
+  slate: '#33415A',
   /** Brand — "Shotgun is watching" (status dot, you-are-here puck). */
   teal: '#00E5D6',
   /** Police — informational blue. Kept under its old name too. */
   coolBlue: '#6EA8FF',
   /** Cameras / caution — warm amber. */
   amber: '#FFB547',
-  /** Critical alerts only (crash, closure-in-progress). */
-  red: '#FF5A4F',
-  /** Animal / roadkill hazards — their own green. */
-  roadkill: '#3DDC97',
+  /** Coral - crashes and hazards. */
+  red: '#FF5A5F',
+  /** Animal / roadkill hazards - their own green. */
+  roadkill: '#26D99A',
+  /** All clear - zero hazards, reassurance. */
+  allClear: '#3DDC97',
   /** Primary text / icons — a warm off-white, never pure #FFF on this ground. */
-  white: '#F2F5F4',
+  white: '#F4F7FA',
 } as const;
 
 export const colors = {
   ...palette,
   /** Secondary copy — subtitles, meta ("Watching 4 km around you"). */
-  textSecondary: '#A3B1B5',
+  textSecondary: '#9AA8BC',
   /** Copy on raised cards that must read stronger than secondary
    * ("Main North Rd · limit 60", the distance unit). */
-  textTertiary: '#C9D3D6',
+  textTertiary: '#C5D0DE',
   /** The spoken-line quote inside the live alert card. */
-  textQuote: '#E4EBED',
+  textQuote: '#E2E8F0',
   /** Tertiary copy — map labels, timestamps, inactive labels. */
-  textMuted: '#6F8288',
+  textMuted: '#6B7A90',
   // Semantic aliases — screens should prefer these over raw palette names.
   background: palette.charcoal,
   surface: palette.asphalt,
   /** Cards that sit on the map above chrome — the live alert card. */
-  surfaceRaised: '#1E2A2F',
+  surfaceRaised: '#1A2537',
   /** Secondary buttons on `surface` ("Going somewhere?"). */
-  surfaceControl: '#24313A',
+  surfaceControl: '#202C40',
   /** Insets inside a raised card (spoken-line quote, source chip). */
-  surfaceInset: '#26343A',
+  surfaceInset: '#243147',
   /** Progress tracks, secondary buttons on `surfaceRaised`. */
-  surfaceTrack: '#33424A',
-  border: 'rgba(163, 177, 181, 0.16)', // 1px hairlines on dark surfaces
+  surfaceTrack: '#2E3B52',
+  border: 'rgba(154, 168, 188, 0.16)', // 1px hairlines on dark surfaces
   borderStrong: palette.slate,
   accent: palette.teal,
   /** Text/icons drawn ON the accent fill. */
@@ -79,7 +84,7 @@ export const colors = {
   critical: palette.red,
   textPrimary: palette.white,
   /** Dims the map behind a live alert card. */
-  scrim: 'rgba(8, 12, 14, 0.45)',
+  scrim: 'rgba(7, 12, 22, 0.5)',
 } as const;
 
 /**
@@ -170,6 +175,12 @@ export const sizes = {
   tileSm: 36,
   /** Status dot in the Cruising pill. */
   statusDot: 10,
+  /** Radar-ping mark in the Cruising pill (replaces the plain dot). */
+  pingSm: 28,
+  /** Ping used as a loading spinner. */
+  spinner: 24,
+  /** Ping beside the wordmark (Settings / attribution). */
+  pingLg: 44,
   /** Alert-card distance progress bar. */
   progressTrack: 8,
   grabberWidth: 40,
