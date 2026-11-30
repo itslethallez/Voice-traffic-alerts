@@ -394,8 +394,13 @@ export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute
   return null;
 }
 
-/** A strip button: what it means depends on what the strip is showing. */
-export function handleStripAction(action: 'primary' | 'secondary'): void {
+/** A strip button: what it means depends on what the strip is showing.
+ * 'manual' is the driver's own Reroute under the bubble. */
+export function handleStripAction(action: 'primary' | 'secondary' | 'manual'): void {
+  if (action === 'manual') {
+    void manualReroute();
+    return;
+  }
   const { offer, leg } = useRerouteStore.getState();
   if (offer) {
     if (action === 'primary') void acceptReroute('strip');

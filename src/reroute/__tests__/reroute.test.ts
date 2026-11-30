@@ -403,6 +403,40 @@ describe('reroute links, wording and strip', () => {
     expect(`${state?.title} ${state?.subtitle}`).not.toMatch(/police|camera/i);
   });
 
+  it("keeps the driver's own Reroute under the bubble, the same whatever is ahead", () => {
+    const strip = (alerts: WazeAlert[]) =>
+      buildRideOverlay({
+        ride: { status: 'riding', destination: { label: 'Adelaide Oval' }, route: { polyline: ROUTE } },
+        driver: north(0),
+        alerts,
+        fixedCameras: [],
+        journeyStartedAtMs: 0,
+        nowMs: 60_000,
+        feedState: 'live',
+      });
+    const quiet = strip([]);
+    const police = strip([alert({ alert_id: 'p', type: 'POLICE', at: north(600) })]);
+    const camera = strip([alert({ alert_id: 'c', type: 'MOBILE_CAMERA', at: north(600) })]);
+    for (const state of [quiet, police, camera]) {
+      expect(state?.manualLabel).toBe('Reroute');
+      // A control, never a prompt: no offer buttons, no question.
+      expect(state?.primaryLabel).toBe('');
+      expect(`${state?.title} ${state?.subtitle}`).not.toMatch(/reroute|go around/i);
+    }
+  });
+
+  it('a strip "manual" tap replans to the destination', async () => {
+    const fake = fakeHost();
+    setRerouteHost(fake.host);
+    resetReroute();
+    useHandoffStore.getState().end();
+    startRide('google');
+    handleStripAction('manual');
+    await flush();
+    expect(fake.opened).toEqual([{ app: 'google', destination: DESTINATION, via: null }]);
+    setRerouteHost(null);
+  });
+
   it('lets an offer take the strip, with its buttons', () => {
     const state = buildRideOverlay({
       ride: { status: 'riding', destination: { label: 'Adelaide Oval' }, route: { polyline: ROUTE } },
@@ -422,7 +456,7 @@ describe('reroute links, wording and strip', () => {
         secondaryLabel: 'Keep going',
       },
     });
-    expect(state).toMatchObject({ title: 'Crash · 2.1 km', compact: false, primaryLabel: 'Reroute', secondaryLabel: 'Keep going' });
+    expect(state).toMatchObject({ title: 'Crash · 2.1 km', compact: false, primaryLabel: 'Reroute', secondaryLabel: 'Keep going', manualLabel: '' });
     // A stale feed is still disclosed under the offer.
     expect(state?.subtitle).toBe('Go around it? Adds about 3 min · Alerts not updating');
   });

@@ -43,7 +43,13 @@ export interface RideOverlayState {
   /** Stage 5 strip buttons (native, Android); both '' = none. */
   primaryLabel: string;
   secondaryLabel: string;
+  /** The driver's own Reroute under the bubble ('' = hidden). Always the
+   * same label and look, whatever is ahead - a control, never a prompt
+   * (CLAUDE.md: never suggest a reroute for police or cameras). */
+  manualLabel: string;
 }
+
+export const MANUAL_REROUTE_LABEL = 'Reroute';
 
 /** Stage 5: a reroute offer or "carry on" takes the strip until it's
  * answered - the buttons are the point. Built by rerouteRuntime. */
@@ -129,13 +135,22 @@ export const GREETING_MS = 15_000;
 export const GREETING = "Shotgun's riding with you";
 
 export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | null {
-  const state = buildRideOverlayBase(input);
+  const base = buildRideOverlayBase(input);
+  if (!base) return null;
+  const state = { ...base, manualLabel: MANUAL_REROUTE_LABEL };
   const reroute = input.reroute;
-  if (!state || !reroute) return state;
+  if (!reroute) return state;
   // Degraded confidence is still said under the offer.
   const feed =
     input.feedState === 'offline' ? ' · Offline, alerts may be out of date' : input.feedState === 'stale' ? ' · Alerts not updating' : '';
-  return { ...state, ...reroute, subtitle: `${reroute.subtitle}${feed}`, compact: false };
+  return {
+    ...state,
+    ...reroute,
+    subtitle: `${reroute.subtitle}${feed}`,
+    compact: false,
+    // An offer's own Reroute / Keep going replace the plain button.
+    manualLabel: reroute.primaryLabel ? '' : MANUAL_REROUTE_LABEL,
+  };
 }
 
 function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null {
@@ -171,7 +186,7 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
         ? ' · Alerts not updating'
         : '';
   const dotColor = FEED_DOT[feedState];
-  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor, primaryLabel: '', secondaryLabel: '' };
+  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor, primaryLabel: '', secondaryLabel: '', manualLabel: '' };
 
   if (greeting) {
     return { ...base, title: GREETING, subtitle: `On this journey to ${ride.destination.label} · ${onRoute}${feed}`, compact: false };
@@ -202,6 +217,7 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
     dotColor,
     primaryLabel: '',
     secondaryLabel: '',
+    manualLabel: '',
   };
 }
 

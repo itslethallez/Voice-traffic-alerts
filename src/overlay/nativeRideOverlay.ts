@@ -75,7 +75,7 @@ if (native) {
   // over other apps" lets Shotgun open the nav app from the background.
   native.addListener('onAction', ({ action }) => {
     console.log(`[reroute] strip button ${action}`);
-    if (action === 'primary' || action === 'secondary') handleStripAction(action);
+    if (action === 'primary' || action === 'secondary' || action === 'manual') handleStripAction(action);
   });
   // End / cancel / arrival: drop the strip at once, not on the next fix.
   useHandoffStore.subscribe((state, previous) => {

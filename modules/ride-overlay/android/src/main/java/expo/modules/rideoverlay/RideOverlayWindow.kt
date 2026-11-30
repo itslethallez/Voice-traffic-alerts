@@ -56,6 +56,7 @@ private const val SURFACE = 0xF2151E2E.toInt()
 private const val TEXT = 0xFFF4F7FA.toInt()
 private const val TEXT_SECONDARY = 0xFF9AA8BC.toInt()
 private const val TEAL = 0xFF00E5D6.toInt()
+private const val MANUAL_FILL = 0x33FFFFFF
 
 /**
  * One strip, added to the WindowManager as an application overlay. It sits
@@ -72,10 +73,12 @@ internal object RideOverlayWindow {
   private var buttonRow: LinearLayout? = null
   private var primaryButton: TextView? = null
   private var secondaryButton: TextView? = null
+  private var manualButton: TextView? = null
   private var params: WindowManager.LayoutParams? = null
 
   /** Stage 5: "primary" / "secondary" pressed - the module forwards it to
-   * JS, which knows whether that is Reroute / Keep going or Carry on / Done. */
+   * JS, which knows whether that is Reroute / Keep going or Carry on / Done.
+   * "manual" is the driver's own Reroute under the bubble. */
   var onAction: ((String) -> Unit)? = null
 
   private data class State(
@@ -89,6 +92,8 @@ internal object RideOverlayWindow {
     /** Button labels; both empty = no buttons. */
     val primaryLabel: String,
     val secondaryLabel: String,
+    /** The driver's own Reroute - always the same look, never a prompt. */
+    val manualLabel: String,
   ) {
     val actions: Boolean get() = primaryLabel.isNotEmpty() && secondaryLabel.isNotEmpty()
   }
@@ -159,6 +164,9 @@ internal object RideOverlayWindow {
       if (next.actions) Log.i(TAG, "reroute buttons shown")
     }
     if (next.actions) root?.contentDescription = "Shotgun. ${next.title}. ${next.subtitle}."
+    manualButton?.text = next.manualLabel
+    manualButton?.contentDescription = "${next.manualLabel} - your navigation app plans a fresh route"
+    manualButton?.visibility = if (next.manualLabel.isNotEmpty() && !next.actions) View.VISIBLE else View.GONE
 
     if (previous == null || previous.compact != next.compact) applySize(context, next.compact)
 
@@ -195,6 +203,7 @@ internal object RideOverlayWindow {
     buttonRow = null
     primaryButton = null
     secondaryButton = null
+    manualButton = null
     params = null
   }
 
@@ -265,6 +274,7 @@ internal object RideOverlayWindow {
       parse(o.optString("dotColor"), TEAL),
       o.optString("primaryLabel", ""),
       o.optString("secondaryLabel", ""),
+      o.optString("manualLabel", ""),
     )
   } catch (e: Exception) {
     Log.w(TAG, "bad state", e)
@@ -342,6 +352,21 @@ internal object RideOverlayWindow {
     buttons.addView(secondary)
     card.addView(buttons)
 
+    // The driver's own Reroute: a small neutral pill under the bubble,
+    // translucent white so it reads the same on every strip colour - a
+    // control that is always there, not a suggestion about what's ahead.
+    val manual = actionButton(context, "", MANUAL_FILL, TEXT, "manual").apply {
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+      val padH = dp(context, 18f)
+      setPadding(padH, 0, padH, 0)
+      visibility = View.GONE
+      layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        dp(context, 40f)
+      ).apply { topMargin = dp(context, 10f) }
+    }
+    card.addView(manual)
+
     val lp = WindowManager.LayoutParams(
       metrics.widthPixels - dp(context, 24f),
       WindowManager.LayoutParams.WRAP_CONTENT,
@@ -398,6 +423,7 @@ internal object RideOverlayWindow {
     buttonRow = buttons
     primaryButton = primary
     secondaryButton = secondary
+    manualButton = manual
     params = lp
   }
 
