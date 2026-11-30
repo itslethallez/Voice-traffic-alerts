@@ -4,7 +4,7 @@ import { getHazardsForRouteScoring, toPolyline } from '../navigation/routeSelect
 import { useHandoffStore, type HandoffDestination } from '../store/useHandoffStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTripStore } from '../store/useTripStore';
-import type { NavAppId } from './navApps';
+import { placeQueryFor, type NavAppId } from './navApps';
 import { openNavApp } from './openNavApp';
 export { checkHandoffArrival, endHandoff } from './handoffArrival';
 import { countOnRoute, mainRoad } from './onRouteCounts';
@@ -57,8 +57,7 @@ export async function planHandoff(origin: GeoPoint, destination: HandoffDestinat
 export async function driveWith(app: NavAppId): Promise<boolean> {
   const { destination } = useHandoffStore.getState();
   if (!destination) return false;
-  const placeQuery = destination.address ? `${destination.label}, ${destination.address}` : destination.label;
-  const opened = await openNavApp(app, destination.point, placeQuery);
+  const opened = await openNavApp(app, destination.point, placeQueryFor(destination));
   if (!opened) return false;
   useSettingsStore.getState().setPreferredNavApp(app);
   useHandoffStore.getState().startRiding(app);

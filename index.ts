@@ -12,6 +12,8 @@ import './src/background/locationTask';
 import './src/banner/nativeBanner';
 // Same for the Riding shotgun strip over the nav app (Android overlay).
 import './src/overlay/nativeRideOverlay';
+// And the nav-app opener a Stage 5 reroute uses from the background.
+import './src/handoff/openNavApp';
 
 import App from './App';
 

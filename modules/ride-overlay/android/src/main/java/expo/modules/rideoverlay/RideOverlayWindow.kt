@@ -69,7 +69,11 @@ internal object RideOverlayWindow {
   private var ping: PingView? = null
   private var titleView: TextView? = null
   private var subtitleView: TextView? = null
+  private var buttonRow: LinearLayout? = null
   private var params: WindowManager.LayoutParams? = null
+
+  /** Stage 5: "reroute" / "keep" pressed - the module forwards it to JS. */
+  var onAction: ((String) -> Unit)? = null
 
   private data class State(
     val title: String,
@@ -79,6 +83,7 @@ internal object RideOverlayWindow {
     val compact: Boolean,
     val flashKey: String?,
     val dot: Int,
+    val actions: Boolean,
   )
 
   private val handler = Handler(Looper.getMainLooper())
@@ -138,6 +143,12 @@ internal object RideOverlayWindow {
     root?.contentDescription = "Shotgun. ${next.title}. ${next.subtitle}. Tap to open."
     ping?.dotColor = next.dot
     ping?.invalidate()
+    if (previous?.actions != next.actions) {
+      buttonRow?.visibility = if (next.actions) View.VISIBLE else View.GONE
+      if (next.actions) Log.i(TAG, "reroute buttons shown")
+    }
+    if (next.actions) root?.contentDescription = "Shotgun. ${next.title}. ${next.subtitle}."
+
     if (previous == null || previous.compact != next.compact) applySize(context, next.compact)
 
     val bg = root?.background as? GradientDrawable ?: return
@@ -170,6 +181,7 @@ internal object RideOverlayWindow {
     ping = null
     titleView = null
     subtitleView = null
+    buttonRow = null
     params = null
   }
 
@@ -238,6 +250,7 @@ internal object RideOverlayWindow {
       o.optBoolean("compact", false),
       if (o.isNull("flashKey")) null else o.optString("flashKey"),
       parse(o.optString("dotColor"), TEAL),
+      o.optBoolean("actions", false),
     )
   } catch (e: Exception) {
     Log.w(TAG, "bad state", e)
@@ -251,8 +264,7 @@ internal object RideOverlayWindow {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     val card = LinearLayout(context).apply {
-      orientation = LinearLayout.HORIZONTAL
-      gravity = Gravity.CENTER_VERTICAL
+      orientation = LinearLayout.VERTICAL
       val padH = dp(context, 16f)
       val padV = dp(context, 14f)
       setPadding(padH, padV, padH, padV)
@@ -287,8 +299,32 @@ internal object RideOverlayWindow {
     }
     texts.addView(title)
     texts.addView(subtitle)
-    card.addView(pingView)
-    card.addView(texts)
+    val row = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+    }
+    row.addView(pingView)
+    row.addView(texts)
+    card.addView(row)
+
+    // Stage 5 reroute offer: two big buttons, hidden until an offer is live.
+    // Buttons take their own taps, so the strip's drag / tap-to-open below
+    // never sees them.
+    val buttons = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      visibility = View.GONE
+      layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+      ).apply { topMargin = dp(context, 12f) }
+    }
+    buttons.addView(actionButton(context, "Reroute", TEAL, DARK_TEXT, "reroute").apply {
+      layoutParams = LinearLayout.LayoutParams(0, dp(context, 48f), 1f).apply { marginEnd = dp(context, 10f) }
+    })
+    buttons.addView(actionButton(context, "Keep going", SURFACE, TEXT, "keep").apply {
+      layoutParams = LinearLayout.LayoutParams(0, dp(context, 48f), 1f)
+    })
+    card.addView(buttons)
 
     val lp = WindowManager.LayoutParams(
       metrics.widthPixels - dp(context, 24f),
@@ -343,8 +379,28 @@ internal object RideOverlayWindow {
     ping = pingView
     titleView = title
     subtitleView = subtitle
+    buttonRow = buttons
     params = lp
   }
+
+  private fun actionButton(context: Context, label: String, fill: Int, textColor: Int, action: String): TextView =
+    TextView(context).apply {
+      text = label
+      gravity = Gravity.CENTER
+      setTextColor(textColor)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      background = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(context, 24f).toFloat()
+      }
+      isClickable = true
+      contentDescription = label
+      setOnClickListener {
+        Log.i(TAG, "button $action")
+        onAction?.invoke(action)
+      }
+    }
 
   private fun openShotgun(context: Context) {
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return

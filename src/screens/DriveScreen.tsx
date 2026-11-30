@@ -13,11 +13,18 @@ import { MapOverlayPanel } from '../components/base/MapOverlayPanel';
 import { ScreenContainer } from '../components/base/ScreenContainer';
 import { startPerfMonitor, stopPerfMonitor } from '../diagnostics/frameRate';
 import { haversineDistance } from '../geo/distance';
+import { formatCompactDistance } from './radar/formatCompactDistance';
 import { endHandoff, driveWith } from '../handoff/handoffRuntime';
 import { NAV_APP_LABELS } from '../handoff/navApps';
 import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { HandoffPanel } from './handoff/HandoffPanel';
+import { RerouteCard } from './handoff/RerouteCard';
+import { useRerouteStore } from '../store/useRerouteStore';
+import { acceptReroute, declineReroute } from '../reroute/rerouteRuntime';
+import { KIND_LABEL, type RerouteKind } from '../reroute/rerouteRules';
+import { cardHint } from '../reroute/rerouteText';
+import { navAppTakesVia } from '../handoff/navApps';
 import { visibleManualReportAlerts } from '../store/manualReportAlert';
 import { visibleNearbyReportAlerts } from '../store/nearbyReportAlert';
 import {
@@ -140,6 +147,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const handoffDestination = useHandoffStore((state) => state.destination);
   const handoffRoute = useHandoffStore((state) => state.route);
   const handoffApp = useHandoffStore((state) => state.app);
+  const rerouteOffer = useRerouteStore((state) => state.offer);
   const latestAnnouncement = useTripStore((state) => state.recentAnnouncements[0] ?? null);
   const alertTypeFilters = useSettingsStore((state) => state.alertTypeFilters);
   const toggleAlertTypeFilter = useSettingsStore((state) => state.toggleAlertTypeFilter);
@@ -348,7 +356,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
                 maneuverType={activeRoute.steps[navCurrentStepIndex + 1]?.maneuver.type}
                 maneuverModifier={activeRoute.steps[navCurrentStepIndex + 1]?.maneuver.modifier}
               />
-            ) : liveCard ? null : (
+            ) : liveCard || (riding && rerouteOffer) ? null : (
               <CruiseStatusPill
                 feedState={feedState}
                 watchingKm={announceDistanceMeters / 1000}
@@ -360,7 +368,29 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
               />
             )}
 
-            {liveCard ? (
+            {riding && rerouteOffer ? (
+              <RerouteCard
+                category={REROUTE_CATEGORY[rerouteOffer.kind]}
+                headline={`${KIND_LABEL[rerouteOffer.kind]}${
+                  driverPosition
+                    ? ` ${formatCompactDistance(
+                        haversineDistance(driverPosition, {
+                          latitude: rerouteOffer.alert.latitude,
+                          longitude: rerouteOffer.alert.longitude,
+                        })
+                      )} ahead`
+                    : ' ahead'
+                }`}
+                detail={rerouteOffer.street ?? 'On your route'}
+                hint={cardHint(
+                  handoffApp,
+                  handoffApp ? navAppTakesVia(handoffApp) : false,
+                  rerouteOffer.detour.extraSeconds
+                )}
+                onReroute={() => void acceptReroute('app')}
+                onKeepGoing={() => declineReroute('app')}
+              />
+            ) : liveCard ? (
               <LiveAlertCard
                 alert={liveCard.alert}
                 category={liveCard.category}
@@ -527,6 +557,15 @@ function CommunityIntakeSection({
     </Card>
   );
 }
+
+/** Which alert look a reroute card borrows (colour + icon). */
+const REROUTE_CATEGORY: Record<RerouteKind, AlertFilterCategory> = {
+  crash: 'accident',
+  closure: 'closure',
+  flood: 'hazard',
+  fire: 'hazard',
+  animal: 'roadkill',
+};
 
 const styles = StyleSheet.create({
   banner: {

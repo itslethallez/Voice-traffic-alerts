@@ -12,16 +12,30 @@ export interface Banner {
   title: string;
   body?: string | null;
   /** 'alert' replaces the previous alert banner; 'notice' is a degraded-
-   * confidence disclosure (feeds, location, road matching). */
-  kind: 'alert' | 'notice';
+   * confidence disclosure (feeds, location, road matching); 'reroute' is a
+   * Stage 5 offer with Reroute / Keep going buttons. */
+  kind: 'alert' | 'notice' | 'reroute';
 }
 
 export type BannerPresenter = (banner: Banner) => void;
+export type BannerDismisser = (kind: Banner['kind']) => void;
 
 let presenter: BannerPresenter | null = null;
+let dismisser: BannerDismisser | null = null;
 
-export function setBannerPresenter(next: BannerPresenter | null): void {
+export function setBannerPresenter(next: BannerPresenter | null, nextDismisser: BannerDismisser | null = null): void {
   presenter = next;
+  dismisser = nextDismisser;
+}
+
+/** Takes a banner of this kind down (a reroute offer answered or expired). */
+export function dismissBanner(kind: Banner['kind']): void {
+  if (!dismisser) return;
+  try {
+    dismisser(kind);
+  } catch (error) {
+    console.warn('[banner] dismisser threw', error);
+  }
 }
 
 export function presentBanner(banner: Banner): void {

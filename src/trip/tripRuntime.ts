@@ -78,6 +78,10 @@ import { checkHandoffArrival } from '../handoff/handoffArrival';
 import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
+import { checkReroute } from '../reroute/rerouteRuntime';
+import { KIND_LABEL } from '../reroute/rerouteRules';
+import { shortTimeCost } from '../reroute/rerouteText';
+import { useRerouteStore } from '../store/useRerouteStore';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
@@ -297,6 +301,7 @@ export function resetTripRuntime(): void {
   rateLimitBannerShown = false;
   speedWarningFiredCheckpoints = new Map();
   corridorAlerts = [];
+  useRerouteStore.getState().reset();
   resetRoadContext();
   roadDegradedNoticeSpoken = false;
   lastFixAtMs = null;
@@ -518,6 +523,13 @@ export function handleDriverUpdate(
   checkHandoffArrival(driver.position);
   noteJourneyStart(driver.speedKmh, nowMs);
   updateRideOverlay(driver.position, nowMs);
+  // Stage 5: a way around a crash / closure / flood / fire on the route.
+  checkReroute({
+    driver: driver.position,
+    alerts: rideAlerts(driver.position),
+    feedLive: currentFeedState(nowMs) === 'live',
+    nowMs,
+  });
   noteFixTiming(driver, nowMs);
 
   const generation = chainGeneration;
@@ -704,6 +716,9 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
   await updateNavigationForDriverUpdate(driver, nowMs, { masterMute: settings.masterMute });
 
   speedState = updateSpeedState(speedState, driver.speedKmh, nowMs);
+  // Taken now so a muted (or passenger-speed) pass drops it rather than
+  // saying a stale offer later; the banner, strip and card still show it.
+  const rerouteLine = useRerouteStore.getState().takeSpeech();
 
   // "User is a passenger or on a train. Not solvable, but do not announce
   // below 15 km/h sustained." - data still stays fresh (pollIfDue above
@@ -781,6 +796,15 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
     predictUpcomingAnnouncementTexts(announcerState.queue, approaching, driver, nowMs, Date.now())
   );
 
+  if (rerouteLine) {
+    try {
+      await speakAsync(rerouteLine, { rate: settings.voiceRate, volume: settings.voiceVolume });
+      console.log(`[reroute] said "${rerouteLine}"`);
+    } catch (error) {
+      console.warn('[reroute] failed to speak', error);
+    }
+  }
+
   await checkSpeedCameraWarning(driver, nowMs, settings, routeCorridor);
   await discloseRoadMatchingState(settings);
   await discloseLocationGaps(settings);
@@ -827,28 +851,52 @@ function demoRideAlerts(position: DriverState['position'] | null): WazeAlert[] {
   return ride.status === 'riding' ? simulatedRideAlerts(position, ride.route?.polyline ?? null) : [];
 }
 
+/** Everything the ride's strip and reroute offers look at. */
+function rideAlerts(position: DriverState['position'] | null): WazeAlert[] {
+  // Dev demo only: sample police / camera / crash / closure on the route.
+  return [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(position)];
+}
+
+function currentFeedState(nowMs: number) {
+  const trip = useTripStore.getState();
+  return feedStateFor({
+    isOffline: trip.isOffline,
+    fetchedAtMs: alertsCache.fetchedAtMs,
+    pollMode: trip.pollMode,
+    nowMs,
+  });
+}
+
 function updateRideOverlay(position: DriverState['position'] | null, nowMs: number): void {
   const trip = useTripStore.getState();
   const ride = useHandoffStore.getState();
-  // Dev demo only: sample police / camera / crash / animal on the route.
-  const simulated = demoRideAlerts(position);
+  const offer = useRerouteStore.getState().offer;
   presentOverlay(
     buildRideOverlay({
       ride,
       driver: position,
-      alerts: [...alertsCache.alerts, ...corridorAlerts, ...simulated],
+      alerts: rideAlerts(position),
       fixedCameras: trip.fixedCameras,
-      feedState: feedStateFor({
-        isOffline: trip.isOffline,
-        fetchedAtMs: alertsCache.fetchedAtMs,
-        pollMode: trip.pollMode,
-        nowMs,
-      }),
+      feedState: currentFeedState(nowMs),
       journeyStartedAtMs,
+      offer: offer
+        ? {
+            alertId: offer.alert.alert_id,
+            point: { latitude: offer.alert.latitude, longitude: offer.alert.longitude },
+            label: KIND_LABEL[offer.kind],
+            cost: shortTimeCost(offer.detour.extraSeconds),
+            animal: offer.kind === 'animal',
+          }
+        : null,
       nowMs,
     })
   );
 }
+
+// An offer appearing, answered or withdrawn changes the strip at once.
+useRerouteStore.subscribe((state, previous) => {
+  if (state.offer !== previous.offer) refreshRideOverlay();
+});
 
 /** Moving, and no fix for this long: the phone is holding location back
  * (Android refused the foreground service on a screen-off cold start and

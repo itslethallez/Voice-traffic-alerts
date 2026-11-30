@@ -47,6 +47,9 @@ interface HandoffState {
   setReady: (route: HandoffRoute, onRoute: OnRouteCounts) => void;
   setError: (message: string) => void;
   startRiding: (app: NavAppId) => void;
+  /** Stage 5: after a reroute the ride follows the detour (on-route
+   * counts, the strip and arrival all read this). */
+  setRideRoute: (route: HandoffRoute) => void;
   end: () => void;
 }
 
@@ -65,5 +68,6 @@ export const useHandoffStore = create<HandoffState>((set) => ({
   setReady: (route, onRoute) => set({ status: 'ready', route, onRoute, error: null }),
   setError: (message) => set({ status: 'error', error: message }),
   startRiding: (app) => set({ status: 'riding', app }),
+  setRideRoute: (route) => set({ route }),
   end: () => set(IDLE),
 }));

@@ -5,6 +5,7 @@ import { refreshRideOverlay } from '../trip/tripRuntime';
 import { presentOverlay, setOverlayPresenter } from './overlayPresenter';
 import { GREETING, GREETING_MS, type RideOverlayState } from './rideOverlayContent';
 import { nativeDelay } from '../speech/nativeDelay';
+import { acceptReroute, declineReroute } from '../reroute/rerouteRuntime';
 
 interface NativeRideOverlay {
   canDrawOverlaysAsync(): Promise<boolean>;
@@ -12,6 +13,8 @@ interface NativeRideOverlay {
   /** stateJson: RideOverlayState as JSON. */
   show(stateJson: string): void;
   hide(): void;
+  /** Stage 5: Reroute / Keep going pressed on the strip. */
+  addListener(event: 'onAction', listener: (payload: { action: string }) => void): { remove(): void };
 }
 
 /** Android only - iOS allows no overlays (it gets banners + Live Activity). */
@@ -68,6 +71,10 @@ if (native) {
     if (state?.title === GREETING) void nativeDelay(GREETING_MS + 500).then(refreshRideOverlay);
   });
   AppState.addEventListener('change', sync);
+  native.addListener('onAction', ({ action }) => {
+    if (action === 'reroute') void acceptReroute('strip');
+    else if (action === 'keep') declineReroute('strip');
+  });
   // End / cancel / arrival: drop the strip at once, not on the next fix.
   useHandoffStore.subscribe((state, previous) => {
     if (state.status !== 'riding') presentOverlay(null);

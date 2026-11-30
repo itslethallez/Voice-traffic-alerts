@@ -122,13 +122,40 @@ describe('helpers', () => {
   });
 });
 
+describe('reroute offer on the strip (Stage 5)', () => {
+  const offer = { alertId: 'crash-1', point: { latitude: -34.89, longitude: 138.6 }, label: 'Crash', cost: 'adds about 3 min', animal: false };
+
+  it('takes the strip with buttons until answered', () => {
+    const state = buildRideOverlay(input({ offer }));
+    expect(state?.title).toMatch(/^Crash · 1\.1 km$/);
+    expect(state?.subtitle).toBe('Go around it? Adds about 3 min');
+    expect(state?.actions).toBe(true);
+    expect(state?.effect).toBe('hazard');
+    expect(state?.flashKey).toBe('crash-1:offer');
+  });
+
+  it('even over the greeting', () => {
+    const state = buildRideOverlay(input({ offer, journeyStartedAtMs: 55_000 }));
+    expect(state?.actions).toBe(true);
+  });
+
+  it('still discloses a stale feed', () => {
+    const state = buildRideOverlay(input({ offer, feedState: 'stale' }));
+    expect(state?.subtitle).toBe('Go around it? Adds about 3 min · Alerts not updating');
+  });
+
+  it('no buttons without an offer', () => {
+    expect(buildRideOverlay(input({}))?.actions).toBe(false);
+  });
+});
+
 describe('presentOverlay', () => {
   afterEach(() => setOverlayPresenter(null));
 
   it('only passes changes on', () => {
     const seen: unknown[] = [];
     setOverlayPresenter((s) => seen.push(s));
-    const s = { title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const, compact: false, flashKey: null, dotColor: '#000000' };
+    const s = { title: 'a', subtitle: 'b', accentColor: '#000000', effect: 'none' as const, compact: false, flashKey: null, dotColor: '#000000', actions: false };
     presentOverlay(s);
     presentOverlay({ ...s });
     presentOverlay(null);

@@ -1,4 +1,4 @@
-import { navAppUrl, navAppsForPlatform, orderedNavApps } from '../navApps';
+import { navAppTakesVia, navAppUrl, navAppsForPlatform, orderedNavApps } from '../navApps';
 
 const OVAL = { latitude: -34.915538, longitude: 138.596086 };
 
@@ -23,5 +23,25 @@ describe('navApps', () => {
     expect(orderedNavApps('android', 'google')).toEqual(['google', 'waze']);
     expect(orderedNavApps('android', 'apple')).toEqual(['waze', 'google']);
     expect(orderedNavApps('ios', 'apple')).toEqual(['apple', 'waze', 'google']);
+  });
+});
+
+describe('reroute via point (Stage 5)', () => {
+  const dest = { latitude: -34.915, longitude: 138.596 };
+  const via = { latitude: -34.94, longitude: 138.62 };
+
+  it('Google Maps gets the detour stop and starts navigating', () => {
+    expect(navAppUrl('google', dest, 'Adelaide Oval', via)).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=Adelaide%20Oval&travelmode=driving' +
+        '&waypoints=-34.940000%2C138.620000&dir_action=navigate'
+    );
+    expect(navAppTakesVia('google')).toBe(true);
+  });
+
+  it('Waze and Apple Maps links take no stop - same link as the first handoff', () => {
+    expect(navAppUrl('waze', dest, null, via)).toBe(navAppUrl('waze', dest));
+    expect(navAppUrl('apple', dest, null, via)).toBe(navAppUrl('apple', dest));
+    expect(navAppTakesVia('waze')).toBe(false);
+    expect(navAppTakesVia('apple')).toBe(false);
   });
 });

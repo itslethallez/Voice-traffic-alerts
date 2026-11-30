@@ -37,6 +37,19 @@ export interface RideOverlayState {
   flashKey: string | null;
   /** Ping centre: teal live, amber stale, coral offline. */
   dotColor: string;
+  /** Stage 5: show Reroute / Keep going buttons (a reroute offer is live). */
+  actions: boolean;
+}
+
+/** A live Stage 5 reroute offer, as the strip shows it. */
+export interface RideOverlayOffer {
+  alertId: string;
+  point: GeoPoint;
+  /** "Crash", "Road closed"... */
+  label: string;
+  /** "adds about 3 min" */
+  cost: string;
+  animal: boolean;
 }
 
 /** Expand from the pill when the nearest thing on the route is this close. */
@@ -101,6 +114,8 @@ export interface RideOverlayInput {
    * "started navigating" (nav apps don't tell other apps when Start is
    * pressed). null = not moving yet: no strip. */
   journeyStartedAtMs: number | null;
+  /** Stage 5 reroute offer in play, or null. */
+  offer?: RideOverlayOffer | null;
   nowMs: number;
 }
 
@@ -141,7 +156,24 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
         ? ' · Alerts not updating'
         : '';
   const dotColor = FEED_DOT[feedState];
-  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor };
+  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor, actions: false };
+
+  // A reroute offer takes the strip until it's answered or withdrawn: the
+  // buttons are the point.
+  if (input.offer) {
+    const offer = input.offer;
+    const along = projectAlong(offer.point, polyline).alongMeters - (driverAlong?.alongMeters ?? 0);
+    return {
+      title: `${offer.label} · ${formatMeters(Math.max(0, along))}`,
+      subtitle: `Go around it? ${offer.cost[0].toUpperCase()}${offer.cost.slice(1)}${feed}`,
+      accentColor: offer.animal ? colors.roadkill : colors.critical,
+      effect: offer.animal ? 'animal' : 'hazard',
+      compact: false,
+      flashKey: `${offer.alertId}:offer`,
+      dotColor,
+      actions: true,
+    };
+  }
 
   if (greeting) {
     return { ...base, title: GREETING, subtitle: `On this journey to ${ride.destination.label} · ${onRoute}${feed}`, compact: false };
@@ -170,6 +202,7 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
     compact: false,
     flashKey: `${next.id}:${urgent ? 'near' : 'ahead'}`,
     dotColor,
+    actions: false,
   };
 }
 

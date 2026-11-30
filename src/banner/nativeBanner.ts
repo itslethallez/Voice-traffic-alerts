@@ -4,6 +4,7 @@ import { nativeDelay } from '../speech/nativeDelay';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { colors } from '../theme/tokens';
 import { isRideStripShowing } from '../overlay/nativeRideOverlay';
+import { acceptReroute, declineReroute } from '../reroute/rerouteRuntime';
 import { setBannerPresenter, type Banner } from './bannerPresenter';
 
 /**
@@ -16,13 +17,34 @@ const CHANNEL_ID = 'shotgun-alerts';
 const IDENTIFIER: Record<Banner['kind'], string> = {
   alert: 'shotgun-banner-alert',
   notice: 'shotgun-banner-notice',
+  reroute: 'shotgun-banner-reroute',
 };
+/** Stage 5: the reroute offer's two buttons. Reroute brings Shotgun forward
+ * (iOS can only open another app from the foreground), which then reopens
+ * the nav app on the detour; Keep going answers without opening anything. */
+const REROUTE_CATEGORY = 'shotgun-reroute';
+const ACTION_REROUTE = 'reroute-accept';
+const ACTION_KEEP = 'reroute-keep';
 /** Pulled from the notification shade after this long, so an old
  * "camera ahead" isn't sitting there later reading as current. */
 const BANNER_LIFETIME_MS = 2 * 60_000;
 
 let channelReady: Promise<void> | null = null;
-const shownAt: Record<Banner['kind'], number> = { alert: 0, notice: 0 };
+let categoryReady: Promise<void> | null = null;
+const shownAt: Record<Banner['kind'], number> = { alert: 0, notice: 0, reroute: 0 };
+
+function ensureRerouteCategory(): Promise<void> {
+  categoryReady ??= Notifications.setNotificationCategoryAsync(REROUTE_CATEGORY, [
+    { identifier: ACTION_REROUTE, buttonTitle: 'Reroute', options: { opensAppToForeground: true } },
+    { identifier: ACTION_KEEP, buttonTitle: 'Keep going', options: { opensAppToForeground: false } },
+  ])
+    .then(() => undefined)
+    .catch((error: unknown) => {
+      categoryReady = null;
+      console.warn('[banner] reroute buttons setup failed', error);
+    });
+  return categoryReady;
+}
 
 function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return Promise.resolve();
@@ -86,6 +108,7 @@ async function show(banner: Banner): Promise<void> {
     return;
   }
   await ensureChannel();
+  if (banner.kind === 'reroute') await ensureRerouteCategory();
   const identifier = IDENTIFIER[banner.kind];
   await Notifications.scheduleNotificationAsync({
     identifier,
@@ -95,6 +118,7 @@ async function show(banner: Banner): Promise<void> {
       color: colors.accent,
       priority: Notifications.AndroidNotificationPriority.HIGH,
       data: { source: 'shotgun-banner', kind: banner.kind },
+      ...(banner.kind === 'reroute' ? { categoryIdentifier: REROUTE_CATEGORY } : {}),
     },
     trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
   });
@@ -109,16 +133,38 @@ async function show(banner: Banner): Promise<void> {
   console.log(`[banner] expired kind=${banner.kind}`);
 }
 
-setBannerPresenter((banner) => {
+function dismiss(kind: Banner['kind']): void {
   if (Platform.OS === 'web') return;
-  void show(banner).catch((error: unknown) => console.warn('[banner] show failed', error));
-});
+  shownAt[kind] = 0;
+  void Notifications.dismissNotificationAsync(IDENTIFIER[kind]).catch(() => undefined);
+}
+
+setBannerPresenter(
+  (banner) => {
+    if (Platform.OS === 'web') return;
+    void show(banner).catch((error: unknown) => console.warn('[banner] show failed', error));
+  },
+  dismiss
+);
+
+// Reroute / Keep going pressed on the offer banner. A plain tap just
+// opens Shotgun, where the same offer waits as a card.
+if (Platform.OS !== 'web') {
+  Notifications.addNotificationResponseReceivedListener((response) => {
+    const data = response.notification.request.content.data as { kind?: string } | undefined;
+    if (data?.kind !== 'reroute') return;
+    if (response.actionIdentifier === ACTION_REROUTE) void acceptReroute('banner');
+    else if (response.actionIdentifier === ACTION_KEEP) declineReroute('banner');
+  });
+}
 
 /** Ending the ride clears whatever is still in the shade. */
 export function clearBanners(): void {
   if (Platform.OS === 'web') return;
   shownAt.alert = 0;
   shownAt.notice = 0;
+  shownAt.reroute = 0;
+  void Notifications.dismissNotificationAsync(IDENTIFIER.reroute).catch(() => undefined);
   void Notifications.dismissNotificationAsync(IDENTIFIER.alert).catch(() => undefined);
   void Notifications.dismissNotificationAsync(IDENTIFIER.notice).catch(() => undefined);
 }

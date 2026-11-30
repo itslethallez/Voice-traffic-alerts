@@ -146,7 +146,7 @@ function expandRoadName(street: string): string {
 
 /** null, undefined, empty, whitespace-only, or a bare route number all
  * count as "no speakable street name". */
-function spokenStreet(street: string | null | undefined): string | null {
+export function spokenStreet(street: string | null | undefined): string | null {
   const trimmed = street?.trim();
   if (!trimmed || ROUTE_NUMBER_PATTERN.test(trimmed)) return null;
   // Waze prefixes the route number ("A1 - Main North Rd") and sometimes a

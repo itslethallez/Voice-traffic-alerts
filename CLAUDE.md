@@ -77,7 +77,7 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 3 | Cruise core | **PR #14, awaiting merge** (branch `stage-3-cruise-core`) |
 | 8 | Visual refresh | **signed off 30 Nov 2026** - PR #18, brand rollout PR #20 |
 | 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026**, PR #19 |
-| 5 | Reroute | |
+| 5 | Reroute | built on `stage-5-reroute`, awaiting check |
 | 6 | National data | |
 | 7 | Community pipeline | plan approved; code only after stages 3–5 |
 

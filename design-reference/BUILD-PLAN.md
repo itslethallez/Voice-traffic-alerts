@@ -30,7 +30,7 @@ Shotgun is a co-pilot, not a navigation app. "Keep your maps. Shotgun watches th
 | 3b | Valhalla routing server, Mapbox fallback | Built on branch, needs DigitalOcean + Vercel |
 | 8 | Visual refresh and brand rollout | **signed off 30 Nov 2026** - Cruise, alert card, Settings (PR #18); brand rollout and nav-app strip (PR #20) |
 | 4 | Handoff to Waze, Google Maps, Apple Maps | Signed off 30 Nov 2026 on the emulator (PR #19), incl. banner over the nav app. iPhone checks open |
-| 5 | Voice reroute | Not started |
+| 5 | Voice reroute | Built on `stage-5-reroute` (tap to accept; saying "reroute" later), awaiting check |
 | 6 | National data (all states) | Source table done |
 | 7 | Community pipeline | Plan approved, code after 3 to 5 |
 

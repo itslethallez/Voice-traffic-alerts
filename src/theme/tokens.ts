@@ -173,6 +173,10 @@ export const sizes = {
   tileLg: 56,
   /** Sheet-row glyph tile. */
   tileSm: 36,
+  /** Glyph inside a tileLg (live alert, reroute card). */
+  iconLg: 28,
+  /** Inline glyph beside card text. */
+  iconSm: 18,
   /** Status dot in the Cruising pill. */
   statusDot: 10,
   /** Radar-ping mark in the Cruising pill (replaces the plain dot). */
