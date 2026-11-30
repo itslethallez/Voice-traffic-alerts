@@ -24,7 +24,10 @@ export function simulatedRideAlerts(driver: GeoPoint | null, polyline: readonly 
     anchor = null;
     return [];
   }
-  const routeKey = `${polyline[0].latitude},${polyline[0].longitude}:${polyline.length}`;
+  // Keyed by the destination, not the whole route: a Stage 5 reroute
+  // swaps the route polyline, and the sample crash must stay where it was.
+  const end = polyline[polyline.length - 1];
+  const routeKey = `${end.latitude},${end.longitude}`;
   if (anchor?.routeKey === routeKey) return anchor.alerts;
 
   const start = driver ? projectAlong(driver, polyline).alongMeters : 0;

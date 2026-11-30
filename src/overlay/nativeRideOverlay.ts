@@ -5,6 +5,7 @@ import { refreshRideOverlay } from '../trip/tripRuntime';
 import { presentOverlay, setOverlayPresenter } from './overlayPresenter';
 import { GREETING, GREETING_MS, type RideOverlayState } from './rideOverlayContent';
 import { nativeDelay } from '../speech/nativeDelay';
+import { handleStripAction } from '../reroute/rerouteRuntime';
 
 interface NativeRideOverlay {
   canDrawOverlaysAsync(): Promise<boolean>;
@@ -12,6 +13,8 @@ interface NativeRideOverlay {
   /** stateJson: RideOverlayState as JSON. */
   show(stateJson: string): void;
   hide(): void;
+  /** Stage 5: a strip button pressed ('primary' / 'secondary'). */
+  addListener(event: 'onAction', listener: (payload: { action: string }) => void): { remove(): void };
 }
 
 /** Android only - iOS allows no overlays (it gets banners + Live Activity). */
@@ -68,6 +71,12 @@ if (native) {
     if (state?.title === GREETING) void nativeDelay(GREETING_MS + 500).then(refreshRideOverlay);
   });
   AppState.addEventListener('change', sync);
+  // Stage 5: Reroute / Keep going, Carry on / Done on the strip. "Display
+  // over other apps" lets Shotgun open the nav app from the background.
+  native.addListener('onAction', ({ action }) => {
+    console.log(`[reroute] strip button ${action}`);
+    if (action === 'primary' || action === 'secondary' || action === 'manual') handleStripAction(action);
+  });
   // End / cancel / arrival: drop the strip at once, not on the next fix.
   useHandoffStore.subscribe((state, previous) => {
     if (state.status !== 'riding') presentOverlay(null);
