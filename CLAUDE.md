@@ -75,7 +75,7 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 1 | Strip Navigate (PR #6) | **done, pushed** |
 | 2 | Feed fixes (PRs #7, #8) | merged |
 | 3 | Cruise core | **PR #14, awaiting merge** (branch `stage-3-cruise-core`) |
-| 8 | Visual refresh | PR #18; brand rollout on `stage-8b-brand-rollout` |
+| 8 | Visual refresh | **signed off 30 Nov 2026** - PR #18, brand rollout PR #20 |
 | 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026**, PR #19 |
 | 5 | Reroute | |
 | 6 | National data | |
