@@ -947,6 +947,14 @@ export function RadarMap({
         .filter((part): part is string => Boolean(part))
         .join(' · ')
     : null;
+  /** Heading chip text, or null when that slot holds something else
+   * (closest-report panel, or nothing while navigating a route). */
+  const headingText = displayFocus
+    ? (focusLabel ?? headingLabel(driverHeadingDeg, headingStreet))
+    : (isNavigating && activeRoute) || (closest && !minimal)
+      ? null
+      : headingLabel(driverHeadingDeg, headingStreet);
+  const showRangeBadge = showRangeOnMap && !displayFocus;
 
   return (
     <View style={styles.root}>
@@ -1172,13 +1180,6 @@ export function RadarMap({
         />
       ) : null}
 
-      {showRangeOnMap && !displayFocus ? (
-        <View style={[styles.rangeLabelBadge, { top: topClearance }]} pointerEvents="none">
-          <View style={styles.rangeLabelDot} />
-          <Text style={styles.rangeLabelText}>{formatCompactDistance(announceDistanceMeters)} alert range</Text>
-        </View>
-      ) : null}
-
       {/* Speed roundel: Navigate only. Cruise drops it (owner, 29 Nov
           2026) - the car already shows speed, and on Cruise it sat over
           the tapped-alert card. Read-only - never eats a map gesture. */}
@@ -1269,16 +1270,28 @@ export function RadarMap({
         </Pressable>
       </View>
 
-      {displayFocus ? (
-        <View style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
-          <Text style={styles.headingChipText}>{focusLabel ?? headingLabel(driverHeadingDeg, headingStreet)}</Text>
+      {/* Top-left stack: the heading chip and the "alert range" badge share
+          one flow column so they can never overlap (they used to both sit
+          at topClearance, the badge centred over a long street name). */}
+      {headingText !== null || showRangeBadge ? (
+        <View style={[styles.topLeftStack, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
+          {headingText !== null ? (
+            <View style={styles.headingChip}>
+              <Text style={styles.headingChipText}>{headingText}</Text>
+            </View>
+          ) : null}
+          {showRangeBadge ? (
+            <View style={styles.rangeLabelBadge}>
+              <View style={styles.rangeLabelDot} />
+              <Text style={styles.rangeLabelText}>{formatCompactDistance(announceDistanceMeters)} alert range</Text>
+            </View>
+          ) : null}
         </View>
-      ) : isNavigating && activeRoute ? (
-        // The next-turn banner itself lives in DriveScreen's top overlay
-        // panel now (flow layout in the ModeSwitch's slot) - nothing
-        // renders in this map-internal slot while navigating.
-        null
-      ) : closest && !minimal ? (
+      ) : null}
+
+      {/* The next-turn banner lives in DriveScreen's top overlay while
+          navigating, so this slot only holds the closest-report panel. */}
+      {!displayFocus && !(isNavigating && activeRoute) && closest && !minimal ? (
         <ClosestReportPanel
           closest={closest}
           driverHeadingDeg={driverHeadingDeg}
@@ -1288,11 +1301,7 @@ export function RadarMap({
           onConfirm={confirmNearbyReport}
           onLayout={(event) => setFocusPanelHeight(event.nativeEvent.layout.height)}
         />
-      ) : (
-        <View style={[styles.headingChip, { top: topClearance, left: spacing.sm + insets.left }]} pointerEvents="none">
-          <Text style={styles.headingChipText}>{headingLabel(driverHeadingDeg, headingStreet)}</Text>
-        </View>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -1581,8 +1590,13 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
   },
-  headingChip: {
+  topLeftStack: {
     position: 'absolute',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+  },
+  headingChip: {
     // Stage 8 chrome: solid surface pill, like the Cruising status pill.
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
@@ -1617,8 +1631,6 @@ const styles = StyleSheet.create({
     top: '55%',
   },
   rangeLabelBadge: {
-    position: 'absolute',
-    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
