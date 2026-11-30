@@ -46,6 +46,12 @@ export interface RemoteCorridorAlert {
   first_seen: string;
   expires_at: string;
   corroboration_count: number;
+  /** Stage 6 official alerts: the road, hazard kind ('FLOOD', 'FIRE'...)
+   * and publisher ("Transport for NSW"). Absent/null for other sources and
+   * from a server that predates them. */
+  street?: string | null;
+  subtype?: string | null;
+  authority?: string | null;
   distance_m: number;
   bearing_deg: number;
 }

@@ -1,0 +1,212 @@
+{
+ "crash": {
+  "type": "Feature",
+  "id": 296398,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    151.112636,
+    -33.986171
+   ]
+  },
+  "properties": {
+   "mainCategory": "CRASH",
+   "subCategoryA": "Multiple vehicles",
+   "displayName": "CRASH Multiple vehicles",
+   "headline": "",
+   "adviceA": "Prepare to merge",
+   "adviceB": "Exercise caution",
+   "otherAdvice": "",
+   "incidentKind": "Unplanned",
+   "created": 1796032873000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Princes Highway",
+     "suburb": "Carss Park"
+    }
+   ]
+  }
+ },
+ "flood": {
+  "type": "Feature",
+  "id": 295022,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    144.1148799,
+    -29.7228641
+   ]
+  },
+  "properties": {
+   "mainCategory": "ADVERSE WEATHER",
+   "subCategoryA": "Water over road",
+   "displayName": "ADVERSE WEATHER Water over road",
+   "headline": "",
+   "adviceA": "Never drive through floodwater",
+   "adviceB": "Avoid the area",
+   "otherAdvice": "<p>Road conditions for Unincorporated Area of the Western Region are available on 08 8082 6660.</p>",
+   "incidentKind": "Unplanned",
+   "created": 1795123553000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Wanaaring-Wilcannia Rd (north section)",
+     "suburb": "Wanaaring"
+    }
+   ]
+  }
+ },
+ "damage": {
+  "type": "Feature",
+  "id": 295892,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    141.7988723,
+    -30.8187006
+   ]
+  },
+  "properties": {
+   "mainCategory": "HAZARD",
+   "subCategoryA": "null",
+   "displayName": "HAZARD Road damage",
+   "headline": "",
+   "adviceA": "Exercise caution",
+   "adviceB": " ",
+   "otherAdvice": "<p><strong>The highway is open with caution.</strong></p><p>Road conditions for Unincorporated Area of the Western Region are available on 08 8082 6660.</p>",
+   "incidentKind": "Unplanned",
+   "created": 1795731259000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Silver City Highway",
+     "suburb": "Broken Hill to Packsaddle"
+    }
+   ]
+  }
+ },
+ "plannedClosure": {
+  "type": "Feature",
+  "id": 95130,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    148.386062,
+    -35.753159
+   ]
+  },
+  "properties": {
+   "mainCategory": "CHANGED TRAFFIC CONDITIONS",
+   "subCategoryA": "null",
+   "displayName": "CHANGED TRAFFIC CONDITIONS Snowy 2.0 road closure",
+   "headline": "",
+   "adviceA": "Plan your journey",
+   "adviceB": "Use an alternative route",
+   "otherAdvice": "<p><strong>Snowy 2.0 construction vehicles only will be allowed access.</strong></p>",
+   "incidentKind": "Planned",
+   "created": 1623975269000,
+   "start": 1550559600000,
+   "end": 1801393200000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Lobs Hole Ravine Road",
+     "suburb": "Yarrangobilly to Cabramurra"
+    }
+   ]
+  }
+ },
+ "changed": {
+  "type": "Feature",
+  "id": 222355,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    152.3422904,
+    -31.415138
+   ]
+  },
+  "properties": {
+   "mainCategory": "CHANGED TRAFFIC CONDITIONS",
+   "subCategoryA": "null",
+   "displayName": "CHANGED TRAFFIC CONDITIONS",
+   "headline": "",
+   "adviceA": "Plan your journey",
+   "adviceB": "Reduced speed limit",
+   "otherAdvice": "<p>For sections, single lane traffic conditions will be in place. Motorists are advised to allow extra travel time.</p>",
+   "incidentKind": "Planned",
+   "created": 1738242967000,
+   "start": 1766035800000,
+   "end": 1798695000000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Oxley Highway",
+     "suburb": "Mount Seaview"
+    }
+   ]
+  }
+ },
+ "roadworkOpen": {
+  "type": "Feature",
+  "id": 259564,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    150.8143099,
+    -33.4971628
+   ]
+  },
+  "properties": {
+   "mainCategory": "SCHEDULED ROADWORK",
+   "subCategoryA": "null",
+   "displayName": "SCHEDULED ROADWORK",
+   "headline": "",
+   "adviceA": "Reduced speed limit",
+   "adviceB": " ",
+   "otherAdvice": "<p>No work will take place on Sundays or public holidays</p>",
+   "incidentKind": "Planned",
+   "created": 1766012529000,
+   "start": 1767556800000,
+   "end": 1805928780000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Putty Road",
+     "suburb": "Colo Heights"
+    }
+   ]
+  }
+ },
+ "floodLayer": {
+  "type": "Feature",
+  "id": 296308,
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    141.9546743,
+    -29.1858663
+   ]
+  },
+  "properties": {
+   "mainCategory": "FLOODING",
+   "subCategoryA": "null",
+   "displayName": "FLOODING",
+   "headline": "",
+   "adviceA": "Never drive through floodwater",
+   "adviceB": "Plan your journey",
+   "otherAdvice": "<p>Road conditions for Unincorporated Area of the Western Region are available on 08 8082 6660.</p>",
+   "incidentKind": "Unplanned",
+   "created": 1795994640000,
+   "ended": false,
+   "roads": [
+    {
+     "mainStreet": "Silver City Highway",
+     "suburb": "Tibooburra to Warri Gate (QLD)"
+    }
+   ]
+  }
+ },
+ "publishedAt": 1796035112000
+}

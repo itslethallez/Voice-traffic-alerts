@@ -73,7 +73,7 @@ function cacheKey(
       ? 'none'
       : Math.round(headingDeg / HEADING_CACHE_BUCKET_DEG) % (360 / HEADING_CACHE_BUCKET_DEG);
   const radiusCell = Math.round(radiusMeters / RADIUS_CACHE_BUCKET_M);
-  return `corridor:v1:${latCell}:${lngCell}:${headingCell}:${radiusCell}:${types.join(',')}`;
+  return `corridor:v2:${latCell}:${lngCell}:${headingCell}:${radiusCell}:${types.join(',')}`;
 }
 
 async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '../lib/vercel-types';
-import { sql } from '../lib/db';
+import { upsertAlert } from '../lib/upsertAlert';
 import { withSentry, captureException } from '../lib/sentry';
 import { notifyNewAlert } from '../lib/notify';
 import {
@@ -33,6 +33,7 @@ const SOURCE_INGEST_SECRET_ENV: Record<AlertSource, string> = {
   fixed_db: 'INGEST_SECRET_FIXED_DB',
   fb_agent: 'INGEST_SECRET_FB_AGENT',
   user_report: 'INGEST_SECRET_USER_REPORT',
+  official: 'INGEST_SECRET_OFFICIAL',
 };
 
 /** Resolves the presented secret to the single source it authorizes, or
@@ -75,62 +76,18 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   }
 
   try {
-    // ON CONFLICT on the PK is what makes caller-supplied deterministic
-    // ids useful: a re-scraped notice refreshes the row instead of
-    // duplicating it. The WHERE clause confines the update to same-source
-    // rows; the 403 check above already guarantees the payload's source
-    // is the credential's source, so this is belt-and-suspenders against
-    // a future caller that could spoof the body check - without it a
-    // conflicting id on another source's row would overwrite it. `xmax
-    // = 0` distinguishes the insert path from the conflict-update path
-    // so only genuinely new alerts fan out.
-    const rows = await sql`
-      INSERT INTO alerts (id, type, location, radius_m, confidence, source, first_seen, expires_at, corroboration_count)
-      VALUES (
-        COALESCE(${alert.id ?? null}::uuid, gen_random_uuid()),
-        ${alert.type},
-        ST_SetSRID(ST_MakePoint(${alert.lng}, ${alert.lat}), 4326)::geography,
-        ${alert.radius_m},
-        ${alert.confidence},
-        ${alert.source},
-        ${alert.first_seen},
-        ${alert.expires_at},
-        ${alert.corroboration_count}
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        type = EXCLUDED.type,
-        location = EXCLUDED.location,
-        radius_m = EXCLUDED.radius_m,
-        confidence = EXCLUDED.confidence,
-        source = EXCLUDED.source,
-        first_seen = EXCLUDED.first_seen,
-        expires_at = EXCLUDED.expires_at,
-        corroboration_count = EXCLUDED.corroboration_count
-      WHERE alerts.source = EXCLUDED.source
-      RETURNING
-        id,
-        type,
-        ST_Y(location::geometry) AS lat,
-        ST_X(location::geometry) AS lng,
-        radius_m,
-        confidence,
-        source,
-        first_seen,
-        expires_at,
-        corroboration_count,
-        (xmax = 0) AS inserted
-    `;
+    // Shared with the official-feed runner: see lib/upsertAlert.ts for the
+    // ON CONFLICT / same-source rules.
+    const result = await upsertAlert(alert);
     // A conflicting id whose row belongs to a different source hits the
-    // ON CONFLICT but fails the WHERE - no row is written and RETURNING
-    // yields nothing. That's a refused cross-source overwrite, not a
-    // success: say so explicitly.
-    if (rows.length === 0) {
+    // ON CONFLICT but fails the WHERE - no row is written. That's a
+    // refused cross-source overwrite, not a success: say so explicitly.
+    if (!result) {
       res.status(409).json({ error: 'Alert id belongs to a different source' });
       return;
     }
-    const { inserted: isNew, ...row } = rows[0] as { id: string; inserted: boolean } & typeof alert;
-    if (isNew) await notifyNewAlert(row);
-    res.status(isNew ? 201 : 200).json(row);
+    if (result.inserted) await notifyNewAlert(result.row);
+    res.status(result.inserted ? 201 : 200).json(result.row);
   } catch (error) {
     captureException(error);
     console.error('[api/ingest] insert failed', error);

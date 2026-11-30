@@ -74,6 +74,10 @@ export interface CorridorAlertRow {
   first_seen: string;
   expires_at: string;
   corroboration_count: number;
+  /** Stage 6: road, hazard kind and publisher (null for older sources). */
+  street: string | null;
+  subtype: string | null;
+  authority: string | null;
   distance_m: number;
   bearing_deg: number;
 }
@@ -126,6 +130,9 @@ export async function selectCorridorAlerts(params: CorridorQueryParams): Promise
         a.first_seen,
         a.expires_at,
         a.corroboration_count,
+        a.street,
+        a.subtype,
+        a.authority,
         ST_Distance(a.location, d.pos) AS distance_m,
         mod(
           degrees(ST_Azimuth(d.pos::geometry, a.location::geometry))::numeric + 360,

@@ -42,6 +42,8 @@ export function alertVisual(category: AlertFilterCategory): AlertVisual {
  */
 export function alertSourceLabel(alert: WazeAlert, category: AlertFilterCategory): string {
   if (category === 'fixed_camera' || category === 'mobile_camera') return 'Official · police data';
+  // Stage 6: a state road agency's own alert names the agency.
+  if (alert.alert_id.startsWith('corridor:') && alert.provider) return `Official · ${alert.provider}`;
   if (alert.alert_id.startsWith('corridor:')) {
     return alert.num_thumbs_up > 0 ? `Shotgun drivers · ${alert.num_thumbs_up} confirmed` : 'Shotgun drivers';
   }

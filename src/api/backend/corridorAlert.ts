@@ -52,7 +52,9 @@ export function corridorAlertToWazeAlert(alert: RemoteCorridorAlert): WazeAlert 
   return {
     alert_id: `corridor:${alert.id}`,
     type: wazeType,
-    subtype: null,
+    // Official alerts carry their hazard kind ('FLOOD', 'FIRE'), which the
+    // reroute offer keys on; other sources have none.
+    subtype: alert.subtype ?? null,
     reported_by: null,
     description: null,
     image: null,
@@ -62,7 +64,9 @@ export function corridorAlertToWazeAlert(alert: RemoteCorridorAlert): WazeAlert 
     publish_datetime_utc: alert.first_seen,
     country: 'AU',
     city: '',
-    street: null,
+    // Official alerts name the road ("Hume Highway") - spoken and shown as
+    // is. Other sources fall back to the suburb lookup.
+    street: alert.street?.trim() || null,
     latitude: alert.lat,
     longitude: alert.lng,
     num_thumbs_up: alert.corroboration_count,
@@ -76,5 +80,7 @@ export function corridorAlertToWazeAlert(alert: RemoteCorridorAlert): WazeAlert 
     // Police notices publish dates, not times (the scraper stores local
     // midnight to 23:59) - the window's end is what the driver needs.
     scheduled_until_utc: alert.source === 'police_notice' ? alert.expires_at : null,
+    // "Official · Transport for NSW" on the card and rows.
+    provider: alert.source === 'official' ? alert.authority ?? 'state road authority' : null,
   };
 }

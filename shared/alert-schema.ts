@@ -34,6 +34,11 @@ export const AlertSourceSchema = z.enum([
   'fixed_db',
   'fb_agent',
   'user_report',
+  // Stage 6: a state road agency's own feed (Transport for NSW, DTP
+  // Victoria, TMR Queensland...). Scored high and not removable by
+  // drivers' "Not there" votes (owner decision 30 Nov 2026); it clears
+  // when the agency closes it.
+  'official',
 ]);
 
 /** Sources that re-publish the same underlying item on a schedule and
@@ -42,7 +47,7 @@ export const AlertSourceSchema = z.enum([
  * one-shot events whose ids must stay untargetable - a caller-supplied
  * id on either is refused at validation before it can reach the
  * ON CONFLICT path. */
-const IDEMPOTENT_SOURCES: readonly AlertSource[] = ['crowd_api', 'police_notice', 'fixed_db'];
+const IDEMPOTENT_SOURCES: readonly AlertSource[] = ['crowd_api', 'police_notice', 'fixed_db', 'official'];
 
 export const NormalizedAlertSchema = z
   .object({
@@ -64,6 +69,12 @@ export const NormalizedAlertSchema = z
     first_seen: z.iso.datetime(),
     expires_at: z.iso.datetime(),
     corroboration_count: z.number().int().nonnegative(),
+    /** Road the alert is on ("Hume Highway"). A place, never a person. */
+    street: z.string().min(1).max(120).nullish(),
+    /** Hazard kind in caps ('FLOOD', 'FIRE', 'ROAD_DAMAGE'...). */
+    subtype: z.string().regex(/^[A-Z0-9_]{1,40}$/).nullish(),
+    /** Publisher of an official alert ("Transport for NSW"). */
+    authority: z.string().min(1).max(60).nullish(),
   })
   .refine((alert) => alert.id === undefined || IDEMPOTENT_SOURCES.includes(alert.source), {
     message: `caller-supplied id is only allowed for re-publishable sources (${IDEMPOTENT_SOURCES.join(', ')})`,
