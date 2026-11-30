@@ -288,6 +288,12 @@ describe('reroute runtime', () => {
     expect(useRerouteStore.getState().leg).toBeNull();
     expect(fake.notices).toHaveLength(1);
     expect(takeRerouteSpeech(Date.now())).toMatch(/left the detour/);
+    // The strip says it too - the banner is skipped while the strip shows.
+    expect(rerouteStripState(north(1500, -800))).toMatchObject({
+      title: 'Left the detour',
+      subtitle: 'The crash may still be on your route',
+      primaryLabel: '',
+    });
   });
 
   it('withdraws an offer once the alert is gone from the feed', async () => {

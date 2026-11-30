@@ -8,7 +8,7 @@ import { NAV_APP_LABELS, supportsVia, type NavAppId } from '../handoff/navApps';
 import { useHandoffStore, type HandoffDestination } from '../store/useHandoffStore';
 import { useRerouteStore, type RerouteOffer } from '../store/useRerouteStore';
 import { planDetour, type DetourResult, type PlanDetourInput } from './planDetour';
-import { OFFER_CORRIDOR_M, OFFER_MAX_AHEAD_M, OFFER_MIN_AHEAD_M, rerouteReasonFor } from './rerouteRules';
+import { OFFER_CORRIDOR_M, OFFER_MAX_AHEAD_M, OFFER_MIN_AHEAD_M, rerouteReasonFor, type RerouteReason } from './rerouteRules';
 import {
   addedLabel,
   carryOnSpoken,
@@ -99,6 +99,10 @@ let lastPosition: GeoPoint | null = null;
 let offDetourFixes = 0;
 let offerMissingFixes = 0;
 let pendingSpeech: { text: string; atMs: number } | null = null;
+/** "Left the detour" on the strip: the banner is skipped while the strip
+ * shows, so the strip must say it, or it would be voice-only. */
+export const NOTICE_ON_STRIP_MS = 60_000;
+let stripNotice: { reason: RerouteReason; untilMs: number } | null = null;
 
 export function resetReroute(): void {
   handled.clear();
@@ -108,6 +112,7 @@ export function resetReroute(): void {
   offDetourFixes = 0;
   offerMissingFixes = 0;
   pendingSpeech = null;
+  stripNotice = null;
   const store = useRerouteStore.getState();
   if (store.offer || store.leg) host.clear();
   store.reset();
@@ -257,6 +262,7 @@ function trackLeg(position: GeoPoint): void {
     const text = offDetourSpoken(leg.reason);
     say(text, Date.now());
     host.showNotice({ title: text, body: null });
+    stripNotice = { reason: leg.reason, untilMs: Date.now() + NOTICE_ON_STRIP_MS };
   }
 }
 
@@ -373,6 +379,18 @@ export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute
       secondaryLabel: 'Done',
     };
   }
+  if (stripNotice && Date.now() < stripNotice.untilMs) {
+    return {
+      title: 'Left the detour',
+      subtitle: `The ${rerouteNoun(stripNotice.reason)} may still be on your route`,
+      accentColor: colors.caution,
+      effect: 'none',
+      flashKey: null,
+      primaryLabel: '',
+      secondaryLabel: '',
+    };
+  }
+  stripNotice = null;
   return null;
 }
 
