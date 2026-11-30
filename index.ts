@@ -12,6 +12,8 @@ import './src/background/locationTask';
 import './src/banner/nativeBanner';
 // Same for the Riding shotgun strip over the nav app (Android overlay).
 import './src/overlay/nativeRideOverlay';
+// Stage 5: reroute buttons on notifications + opening the nav app.
+import './src/reroute/nativeReroute';
 
 import App from './App';
 

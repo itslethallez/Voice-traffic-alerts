@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Navigation2, Search, X } from 'lucide-react-native';
+import { Navigation2, Route, Search, X } from 'lucide-react-native';
 import type { WazeAlert } from '../api/waze/types';
 import type { SortedFacebookNotification } from '../notifications/sortFacebookNotification';
 import { policeSubtypeLabel } from '../api/waze/policeSubtype';
@@ -17,6 +17,11 @@ import { endHandoff, driveWith } from '../handoff/handoffRuntime';
 import { NAV_APP_LABELS } from '../handoff/navApps';
 import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
+import { useRerouteStore } from '../store/useRerouteStore';
+import { acceptReroute, carryOn, declineReroute, dismissCarryOn, manualReroute } from '../reroute/rerouteRuntime';
+import { addedLabel, carryOnTitle, offerTitle, rerouteNoun } from '../reroute/rerouteText';
+import { formatMeters } from '../overlay/rideOverlayContent';
+import { RerouteCard } from './cruise/RerouteCard';
 import { HandoffPanel } from './handoff/HandoffPanel';
 import { visibleManualReportAlerts } from '../store/manualReportAlert';
 import { visibleNearbyReportAlerts } from '../store/nearbyReportAlert';
@@ -140,6 +145,8 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
   const handoffDestination = useHandoffStore((state) => state.destination);
   const handoffRoute = useHandoffStore((state) => state.route);
   const handoffApp = useHandoffStore((state) => state.app);
+  const rerouteOffer = useRerouteStore((state) => state.offer);
+  const rerouteLeg = useRerouteStore((state) => state.leg);
   const latestAnnouncement = useTripStore((state) => state.recentAnnouncements[0] ?? null);
   const alertTypeFilters = useSettingsStore((state) => state.alertTypeFilters);
   const toggleAlertTypeFilter = useSettingsStore((state) => state.toggleAlertTypeFilter);
@@ -244,6 +251,35 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
     };
   }, [latestAnnouncement, latestAnnouncementKey, dismissedAnnouncementKey, nearbyReports, now]);
 
+  // Stage 5: a reroute offer, or the Waze / Apple Maps second leg, takes
+  // the live card's place (mockup board 5).
+  const rerouteCard = rerouteOffer ? (
+    <RerouteCard
+      reason={rerouteOffer.reason}
+      title={offerTitle(
+        rerouteOffer.reason,
+        driverPosition ? formatMeters(haversineDistance(driverPosition, rerouteOffer.alertPoint)) : null
+      )}
+      detail={[rerouteOffer.street, addedLabel(rerouteOffer.detour.addedSeconds)].filter(Boolean).join(' · ')}
+      hint="Tap reroute and I'll send you around it."
+      primaryLabel="Reroute"
+      secondaryLabel="Keep going"
+      onPrimary={() => void acceptReroute('card')}
+      onSecondary={() => declineReroute('card')}
+    />
+  ) : rerouteLeg?.phase === 'past-via' && handoffDestination ? (
+    <RerouteCard
+      reason={rerouteLeg.reason}
+      title={carryOnTitle(handoffDestination.label)}
+      detail={`You're around the ${rerouteNoun(rerouteLeg.reason)}`}
+      hint={`${NAV_APP_LABELS[rerouteLeg.app]} thinks you've arrived. Tap carry on to set it going to ${handoffDestination.label}.`}
+      primaryLabel="Carry on"
+      secondaryLabel="Done"
+      onPrimary={() => void carryOn('card')}
+      onSecondary={dismissCarryOn}
+    />
+  ) : null;
+
   const showDestinationButton = Boolean(onOpenSearch);
   const peekHeight = sheetPeekHeight(showDestinationButton);
   const thingsLabel = nearbyItems.length === 1 ? '1 thing' : `${nearbyItems.length} things`;
@@ -290,6 +326,17 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
         <Text style={[styles.destinationLabel, styles.ridingLabel]} numberOfLines={1}>
           {handoffApp ? `Back to ${NAV_APP_LABELS[handoffApp]}` : 'Riding shotgun'}
         </Text>
+      </Pressable>
+      <Pressable
+        // Stage 5: the driver's own reroute - always here while riding,
+        // whatever is ahead. Reopens their nav app to plan afresh.
+        onPress={() => void manualReroute()}
+        style={styles.endButton}
+        accessibilityRole="button"
+        accessibilityLabel={`Reroute - ${handoffApp ? NAV_APP_LABELS[handoffApp] : 'your navigation app'} plans a fresh route to ${handoffDestination.label}`}
+      >
+        <Route size={20} strokeWidth={2.2} color={colors.textPrimary} />
+        <Text style={styles.destinationLabel}>Reroute</Text>
       </Pressable>
       <Pressable
         onPress={() => endHandoff('driver')}
@@ -348,7 +395,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
                 maneuverType={activeRoute.steps[navCurrentStepIndex + 1]?.maneuver.type}
                 maneuverModifier={activeRoute.steps[navCurrentStepIndex + 1]?.maneuver.modifier}
               />
-            ) : liveCard ? null : (
+            ) : liveCard || rerouteCard ? null : (
               <CruiseStatusPill
                 feedState={feedState}
                 watchingKm={announceDistanceMeters / 1000}
@@ -360,7 +407,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
               />
             )}
 
-            {liveCard ? (
+            {rerouteCard ?? (liveCard ? (
               <LiveAlertCard
                 alert={liveCard.alert}
                 category={liveCard.category}
@@ -381,7 +428,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
                 onDismiss={() => setDismissedAnnouncementKey(latestAnnouncementKey)}
                 onShowOnMap={() => onFocusAlert?.(liveCard.alert)}
               />
-            ) : null}
+            ) : null)}
 
             {bannerMessage ? (
               <View style={styles.banner} accessibilityLiveRegion="polite">

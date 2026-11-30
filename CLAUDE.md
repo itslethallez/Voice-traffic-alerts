@@ -82,7 +82,7 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 3c | Direction-aware warning zone (see below) | **PR #17** (on #16); awaiting iPhone drive test |
 | 8 | Visual refresh + brand rollout | **signed off 30 Nov 2026** (emulator) - PR #18; brand rollout + nav-app strip PR #20 |
 | 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026** (emulator) - PR #19; iPhone checks open |
-| 5 | Reroute | not started - next stage |
+| 5 | Reroute | built 30 Nov (`stage-5-reroute`, on #20); awaiting owner check |
 | 6 | National data | |
 | 7 | Community pipeline | plan approved; code only after stages 3–5 |
 
@@ -113,6 +113,31 @@ lookups). 849/849 tests. iOS build 59 is built, but TestFlight upload is
 blocked on an unsigned Apple agreement (App Store Connect -> Business);
 resend with `eas submit -p ios --id d137230b-5c2c-4571-b375-f3e7ed9c1410`
 once it is signed. Awaiting the iPhone drive test.
+
+## Stage 5 - reroute (built 30 Nov 2026)
+
+Owner decisions 30 Nov: **buttons now, voice later** ("Tap reroute", not
+"Say reroute"); **two-leg handoff** for apps whose links take no via point;
+a **Reroute button while riding** for the driver's own reroute.
+
+- Offered only for crashes, closures, floods, fires (animals behind the
+  roadkill flag) on the ridden route, 0.8-5 km ahead, once per alert.
+  **Never police or cameras** (`src/reroute/rerouteRules.ts`
+  `NEVER_OFFERED`, tested).
+- Detour: two Mapbox Directions calls (normal + `exclude=point(...)` on the
+  alert and 150 m either side); used only if it really stays 120 m+ clear
+  (exclusion is best-effort), adds <= 20 min, and has a via point 150 m+
+  off the normal route. `src/reroute/planDetour.ts`.
+- Google Maps gets the via point as `waypoints=`; Waze and Apple Maps are
+  sent to the via point, then "Carry on" sends them to the destination.
+  Leaving the detour is spoken + bannered (never silent).
+- Shown as: spoken line, Shotgun card (`RerouteCard`), actionable
+  notification (Reroute / Keep going / Carry on) on both platforms, and a
+  hint on the Android strip. `[reroute]` log tag.
+- Emulator 30 Nov: real closure offered over Google Maps (voice in
+  background, notification buttons, strip hint), card Reroute opened Google
+  with the via point, driver Reroute replanned. Not yet confirmed on screen
+  that the Google Maps *app* shows the via stop; iPhone checks open.
 
 ## Current status (as of 30 Nov 2026)
 

@@ -6,6 +6,9 @@ import type { FeedState } from '../screens/cruise/feedState';
 import { wazeTypeToAlertFilter, type AlertFilterCategory } from '../store/settingsDefaults';
 import { colors } from '../theme/tokens';
 import { ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
+import { projectAlong } from '../geo/alongRoute';
+
+export { projectAlong };
 
 /**
  * What the "Riding shotgun" strip over the nav app says (Android overlay,
@@ -102,6 +105,9 @@ export interface RideOverlayInput {
    * pressed). null = not moving yet: no strip. */
   journeyStartedAtMs: number | null;
   nowMs: number;
+  /** Stage 5: a reroute offer or "carry on" is waiting - the strip says so
+   * (tapping the strip opens Shotgun, where the buttons are). */
+  rerouteHint?: string | null;
 }
 
 /** How long the strip greets the driver before switching to alerts. */
@@ -109,6 +115,15 @@ export const GREETING_MS = 15_000;
 export const GREETING = "Shotgun's riding with you";
 
 export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | null {
+  const state = buildRideOverlayBase(input);
+  const hint = input.rerouteHint;
+  if (!state || !hint || state.title === GREETING) return state;
+  // The pill grows a second line for it; an expanded alert keeps its
+  // title and puts the hint underneath.
+  return { ...state, compact: false, subtitle: hint };
+}
+
+function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null {
   const { ride, driver, feedState } = input;
   if (ride.status !== 'riding' || !ride.destination || !ride.route || ride.route.polyline.length < 2) return null;
   if (input.journeyStartedAtMs === null) return null;
@@ -176,36 +191,4 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
 export function formatMeters(meters: number): string {
   if (meters < 1000) return `${Math.max(50, Math.round(meters / 50) * 50)} m`;
   return meters < 10_000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters / 1000)} km`;
-}
-
-/**
- * Where a point sits along the polyline: metres from the start to its
- * closest projection, and how far off the line it is. Local equirectangular
- * maths - fine at route scale.
- */
-export function projectAlong(point: GeoPoint, polyline: readonly GeoPoint[]): { alongMeters: number; offRouteMeters: number } {
-  const R = 6_371_000;
-  const lat0 = (point.latitude * Math.PI) / 180;
-  const toXY = (p: GeoPoint) => ({
-    x: ((p.longitude * Math.PI) / 180) * Math.cos(lat0) * R,
-    y: ((p.latitude * Math.PI) / 180) * R,
-  });
-  const q = toXY(point);
-  let best = { alongMeters: 0, offRouteMeters: Number.POSITIVE_INFINITY };
-  let walked = 0;
-  for (let i = 0; i < polyline.length - 1; i++) {
-    const a = toXY(polyline[i]);
-    const b = toXY(polyline[i + 1]);
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy;
-    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / len2));
-    const px = a.x + t * dx;
-    const py = a.y + t * dy;
-    const off = Math.hypot(q.x - px, q.y - py);
-    const segLen = Math.sqrt(len2);
-    if (off < best.offRouteMeters) best = { alongMeters: walked + t * segLen, offRouteMeters: off };
-    walked += segLen;
-  }
-  return best;
 }

@@ -80,6 +80,7 @@ import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
+import { resetReroute, rerouteStripHint, takeRerouteSpeech, updateReroute } from '../reroute/rerouteRuntime';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
 import { simulatedRideAlerts } from '../dev/rideSimulation';
 import { feedStateFor } from '../screens/cruise/feedState';
@@ -286,6 +287,7 @@ async function refreshCorridorAlerts(driver: DriverState): Promise<void> {
 
 /** Call when a new trip starts (e.g. app cold start) to clear all of the above. */
 export function resetTripRuntime(): void {
+  resetReroute();
   lastForegroundFixAtMs = null;
   ignoringBackgroundFixes = false;
   announcerState = createInitialAnnouncerState();
@@ -516,6 +518,8 @@ export function handleDriverUpdate(
   checkGoogleTtsWatchdog(Date.now());
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
+  // Stage 5: reroute offers and detour legs, screen on or off.
+  updateReroute(driver.position, nowMs, [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)]);
   noteJourneyStart(driver.speedKmh, nowMs);
   updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
@@ -782,6 +786,7 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
   );
 
   await checkSpeedCameraWarning(driver, nowMs, settings, routeCorridor);
+  await speakRerouteLine(settings);
   await discloseRoadMatchingState(settings);
   await discloseLocationGaps(settings);
 }
@@ -846,8 +851,21 @@ function updateRideOverlay(position: DriverState['position'] | null, nowMs: numb
       }),
       journeyStartedAtMs,
       nowMs,
+      rerouteHint: rerouteStripHint(),
     })
   );
+}
+
+/** Stage 5: the reroute offer / carry-on / left-the-detour line, spoken
+ * after the alert itself so it never talks over it. */
+async function speakRerouteLine(settings: ReturnType<typeof useSettingsStore.getState>): Promise<void> {
+  const text = takeRerouteSpeech(Date.now());
+  if (!text) return;
+  try {
+    await speakAsync(text, { rate: settings.voiceRate, volume: settings.voiceVolume });
+  } catch (error) {
+    console.warn('[reroute] failed to speak', error);
+  }
 }
 
 /** Moving, and no fix for this long: the phone is holding location back
