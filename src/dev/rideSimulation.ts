@@ -3,7 +3,8 @@ import type { GeoPoint } from '../geo/types';
 import { projectAlong } from '../overlay/rideOverlayContent';
 
 /**
- * Drive-test aid, dev builds only (EXPO_PUBLIC_BANNER_DEMO=1): sample alerts
+ * Drive-test aid, dev builds (EXPO_PUBLIC_BANNER_DEMO=1) or emulator drive-sim
+ * builds (EXPO_PUBLIC_DRIVE_SIM=1): sample alerts
  * placed on the handed-off route a set distance ahead of the driver, so the
  * strip over the nav app can be checked on the emulator - police flashing
  * blue/red, the camera flash, a crash, a road closure. Plain TS (the trip runtime
@@ -24,8 +25,8 @@ export function simulatedRideAlerts(driver: GeoPoint | null, polyline: readonly 
     anchor = null;
     return [];
   }
-  // Keyed by the destination, not the whole route: a Stage 5 reroute
-  // swaps the route polyline, and the sample crash must stay where it was.
+  // Keyed by the destination, not the whole route: a re-plan after the
+  // driver leaves the route swaps the polyline, and the samples stay put.
   const end = polyline[polyline.length - 1];
   const routeKey = `${end.latitude},${end.longitude}`;
   if (anchor?.routeKey === routeKey) return anchor.alerts;

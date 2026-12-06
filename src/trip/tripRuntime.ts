@@ -62,7 +62,7 @@ import {
 } from '../speech/announcer';
 import { delay } from '../speech/delay';
 import { nativeDelay } from '../speech/nativeDelay';
-import { BRIEFING_FIXTURE_ENABLED } from '../config/featureFlags';
+import { BRIEFING_FIXTURE_ENABLED, DRIVE_SIM_ENABLED } from '../config/featureFlags';
 import { briefingFixtureAlerts } from '../dev/briefingFixture';
 import { formatBriefingAlert, NO_BRIEFING_ALERTS_MESSAGE } from '../speech/formatAnnouncement';
 import { formatSpeedCameraWarning } from '../speech/formatSpeedCameraWarning';
@@ -80,9 +80,9 @@ import { useHandoffStore } from '../store/useHandoffStore';
 import { presentBanner } from '../banner/bannerPresenter';
 import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
-import { resetReroute, rerouteStripState, takeRerouteSpeech, updateReroute } from '../reroute/rerouteRuntime';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
 import { simulatedRideAlerts } from '../dev/rideSimulation';
+import { followRoute, resetFollowRoute } from '../handoff/followRoute';
 import { feedStateFor } from '../screens/cruise/feedState';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
@@ -287,7 +287,7 @@ async function refreshCorridorAlerts(driver: DriverState): Promise<void> {
 
 /** Call when a new trip starts (e.g. app cold start) to clear all of the above. */
 export function resetTripRuntime(): void {
-  resetReroute();
+  resetFollowRoute();
   lastForegroundFixAtMs = null;
   ignoringBackgroundFixes = false;
   announcerState = createInitialAnnouncerState();
@@ -518,13 +518,8 @@ export function handleDriverUpdate(
   checkGoogleTtsWatchdog(Date.now());
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
-  // Stage 5: reroute offers and detour legs, screen on or off.
-  updateReroute(
-    driver.position,
-    nowMs,
-    [...alertsCache.alerts, ...corridorAlerts, ...demoRideAlerts(driver.position)],
-    currentFeedState(nowMs) === 'live'
-  );
+  // Stage 5: the driver left Shotgun's route - re-plan it from here.
+  followRoute(driver.position, nowMs);
   noteJourneyStart(driver.speedKmh, nowMs);
   updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
@@ -791,7 +786,6 @@ async function handleDriverUpdateSerialized(driver: DriverState, nowMs: number):
   );
 
   await checkSpeedCameraWarning(driver, nowMs, settings, routeCorridor);
-  await speakRerouteLine(settings);
   await discloseRoadMatchingState(settings);
   await discloseLocationGaps(settings);
 }
@@ -807,7 +801,7 @@ let journeyStartedAtMs: number | null = null;
 /** Dev drive-test aid: EXPO_PUBLIC_BANNER_DEMO=1 shows the strip without
  * moving (the emulator's simulated GPS can't always drive). */
 const OVERLAY_DEMO =
-  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1';
+  (typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1') || DRIVE_SIM_ENABLED;
 
 function noteJourneyStart(speedKmh: number, nowMs: number): void {
   if (useHandoffStore.getState().status !== 'riding') {
@@ -848,29 +842,16 @@ function updateRideOverlay(position: DriverState['position'] | null, nowMs: numb
       driver: position,
       alerts: [...alertsCache.alerts, ...corridorAlerts, ...simulated],
       fixedCameras: trip.fixedCameras,
-      feedState: currentFeedState(nowMs),
+      feedState: feedStateFor({
+        isOffline: trip.isOffline,
+        fetchedAtMs: alertsCache.fetchedAtMs,
+        pollMode: trip.pollMode,
+        nowMs,
+      }),
       journeyStartedAtMs,
       nowMs,
-      reroute: rerouteStripState(position),
     })
   );
-}
-
-function currentFeedState(nowMs: number) {
-  const trip = useTripStore.getState();
-  return feedStateFor({ isOffline: trip.isOffline, fetchedAtMs: alertsCache.fetchedAtMs, pollMode: trip.pollMode, nowMs });
-}
-
-/** Stage 5: the reroute offer / carry-on / left-the-detour line, spoken
- * after the alert itself so it never talks over it. */
-async function speakRerouteLine(settings: ReturnType<typeof useSettingsStore.getState>): Promise<void> {
-  const text = takeRerouteSpeech(Date.now());
-  if (!text) return;
-  try {
-    await speakAsync(text, { rate: settings.voiceRate, volume: settings.voiceVolume });
-  } catch (error) {
-    console.warn('[reroute] failed to speak', error);
-  }
 }
 
 /** Moving, and no fix for this long: the phone is holding location back

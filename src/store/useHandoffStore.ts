@@ -47,8 +47,8 @@ interface HandoffState {
   setReady: (route: HandoffRoute, onRoute: OnRouteCounts) => void;
   setError: (message: string) => void;
   startRiding: (app: NavAppId) => void;
-  /** Stage 5: the ride now follows a detour - "on your route" tags and
-   * the strip use this route from here on. */
+  /** Stage 5: the driver left Shotgun's route and it was re-planned from
+   * where they are - "on your route" tags and the strip use it from here. */
   setRoutePolyline: (polyline: GeoPoint[], durationSeconds: number, distanceMeters: number) => void;
   end: () => void;
 }

@@ -82,7 +82,7 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 3c | Direction-aware warning zone (see below) | **PR #17** (on #16); awaiting iPhone drive test |
 | 8 | Visual refresh + brand rollout | **signed off 30 Nov 2026** (emulator) - PR #18; brand rollout + nav-app strip PR #20 |
 | 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026** (emulator) - PR #19; iPhone checks open |
-| 5 | Reroute | built 30 Nov (`stage-5-reroute`, on #20); awaiting owner check |
+| 5 | Follow the driver's route (reroute removed 6 Dec) | PR #21 (`stage-5-reroute`, on #20); awaiting owner check |
 | 6 | National data | |
 | 7 | Community pipeline | plan approved; code only after stages 3–5 |
 
@@ -114,42 +114,29 @@ blocked on an unsigned Apple agreement (App Store Connect -> Business);
 resend with `eas submit -p ios --id d137230b-5c2c-4571-b375-f3e7ed9c1410`
 once it is signed. Awaiting the iPhone drive test.
 
-## Stage 5 - reroute (built 30 Nov 2026)
+## Stage 5 - follow the driver's real route (owner decision 6 Dec 2026)
 
-Owner decisions 30 Nov: **buttons now, voice later** ("Tap reroute", not
-"Say reroute"); **two-leg handoff** for apps whose links take no via point;
-a **Reroute button while riding** for the driver's own reroute.
+The 30 Nov reroute build (offers, detours, Reroute / Keep going buttons,
+voice coaching) was **removed**: Google Maps always asks "Exit
+navigation?" when sent a new route, and drivers won't change nav apps.
+Now:
 
-- Offered only for crashes, closures, floods, fires (animals behind the
-  roadkill flag) on the ridden route, 0.8-5 km ahead, once per alert.
-  **Never police or cameras** (`src/reroute/rerouteRules.ts`
-  `NEVER_OFFERED`, tested).
-- Detour: two Mapbox Directions calls (normal + `exclude=point(...)` on the
-  alert and 150 m either side); used only if it really stays 120 m+ clear
-  (exclusion is best-effort), adds <= 20 min, and has a via point 150 m+
-  off the normal route. `src/reroute/planDetour.ts`.
-- Google Maps gets the via point as `waypoints=`; Waze and Apple Maps are
-  sent to the via point, then "Carry on" sends them to the destination.
-  Leaving the detour is spoken + bannered (never silent).
-- Shown as: spoken line, Shotgun card (`RerouteCard`), and over the nav
-  app: on Android the strip takes over with native **Reroute / Keep going**
-  (then **Carry on / Done**) buttons (`modules/ride-overlay`, `onAction`
-  event; "Display over other apps" lets Shotgun open the nav app from the
-  background); otherwise an actionable notification with the same buttons
-  (iPhone always). `[reroute]` log tag.
-- No new offer on a stale or offline feed. An offer is withdrawn inside
-  400 m, or once its alert has been missing for 5 fixes in a row (the
-  feed's ids shift between polls - one missing poll cancelled a real
-  offer on the emulator).
-- Owner chose this version over a parallel one pushed the same day
-  (`db639d0`, kept as branch `backup/stage-5-reroute-other`); its native
-  strip buttons and stale-feed rule were brought across.
-- Emulator 30 Nov: real closure offered over Google Maps (voice in
-  background, notification buttons, strip hint), card Reroute opened Google
-  with the via point, driver Reroute replanned. Rebuilt with the native
-  strip buttons: strip Reroute opened Google Maps, which **does show the
-  via stop** (Your location -> detour stop -> destination). Screens in
-  `design-reference/stage-5-screens/`. iPhone checks open.
+- Shotgun tells the driver everything ahead (hazards, police, cameras -
+  cameras are warnings only). It **never reroutes or coaches**; the driver
+  decides, and their own nav app reroutes them.
+- Nav apps don't share their route, so Shotgun keeps its own (Mapbox,
+  planned at handoff). When the driver is **100 m+ off it for 20 s**, it
+  is re-planned from where they are to the destination, **at most once a
+  minute**; nothing is spoken and nothing is sent to the nav app. Old
+  route kept if Directions fails. `src/handoff/followRoute.ts`,
+  `[handoff] replanned` log line.
+- Kept from the 30 Nov build: full-width Android strip, Google Maps
+  `dir_action=navigate` (starts navigating straight away), pnpm-only
+  install guard (`scripts/requirePnpm.js`).
+- Drive sim: `EXPO_PUBLIC_DRIVE_SIM=1` in `.env` (works in release builds)
+  puts sample police / mobile camera / crash / closure on the route;
+  `python scripts/dev/sim_drive.py` drives it, `--leave-at KM` leaves the
+  route to test the re-plan.
 
 ## Current status (as of 30 Nov 2026)
 

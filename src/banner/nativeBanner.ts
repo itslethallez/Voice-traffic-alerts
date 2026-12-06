@@ -11,7 +11,7 @@ import { setBannerPresenter, type Banner } from './bannerPresenter';
  * which Android shows as a heads-up banner over whatever app is in front
  * and iOS shows as a normal banner. Imported once from index.ts.
  */
-export const CHANNEL_ID = 'shotgun-alerts';
+const CHANNEL_ID = 'shotgun-alerts';
 /** Each kind replaces its own previous banner instead of stacking. */
 const IDENTIFIER: Record<Banner['kind'], string> = {
   alert: 'shotgun-banner-alert',
@@ -24,7 +24,7 @@ const BANNER_LIFETIME_MS = 2 * 60_000;
 let channelReady: Promise<void> | null = null;
 const shownAt: Record<Banner['kind'], number> = { alert: 0, notice: 0 };
 
-export function ensureChannel(): Promise<void> {
+function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return Promise.resolve();
   channelReady ??= Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Alerts while another app is open',

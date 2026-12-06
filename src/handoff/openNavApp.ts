@@ -6,13 +6,12 @@ import { navAppUrl, type NavAppId } from './navApps';
 export async function openNavApp(
   app: NavAppId,
   destination: GeoPoint,
-  placeQuery?: string | null,
-  via?: GeoPoint | null
+  placeQuery?: string | null
 ): Promise<boolean> {
-  const url = navAppUrl(app, destination, placeQuery, via);
+  const url = navAppUrl(app, destination, placeQuery);
   try {
     await Linking.openURL(url);
-    console.log(`[handoff] opened ${app}${via ? ' (via detour point)' : ''}`);
+    console.log(`[handoff] opened ${app}`);
     return true;
   } catch (error) {
     console.warn(`[handoff] could not open ${app}`, error);

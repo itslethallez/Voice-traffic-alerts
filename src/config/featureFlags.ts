@@ -29,3 +29,16 @@ export const BRIEFING_FIXTURE_ENABLED = process.env.EXPO_PUBLIC_BRIEFING_FIXTURE
  * toggle is hidden. EXPO_PUBLIC_ENABLE_ROADKILL=1 turns them back on.
  */
 export const ROADKILL_ALERTS_ENABLED = process.env.EXPO_PUBLIC_ENABLE_ROADKILL === '1';
+
+/**
+ * Emulator drive test (owner request 6 Dec 2026): sample police, mobile
+ * camera, crash and road closure on a handed-off route (src/dev/
+ * rideSimulation.ts), and the planned route in the log so
+ * scripts/dev/sim_drive.py can drive it. Works in release builds, which the
+ * emulator runs smoothly. Set EXPO_PUBLIC_DRIVE_SIM=1 in .env for an
+ * emulator build only - never in an EAS / store build.
+ */
+export const DRIVE_SIM_ENABLED = process.env.EXPO_PUBLIC_DRIVE_SIM === '1';
+
+/** Whether routes are written to the log for scripts/dev/sim_drive.py. */
+export const LOG_ROUTES_FOR_SIM = (typeof __DEV__ !== 'undefined' && __DEV__) || DRIVE_SIM_ENABLED;

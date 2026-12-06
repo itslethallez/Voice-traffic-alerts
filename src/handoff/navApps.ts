@@ -31,41 +31,22 @@ export function orderedNavApps(platformOS: string, preferred: NavAppId | null): 
  * no LSApplicationQueriesSchemes / Android <queries> entries, so no native
  * rebuild is needed to ship this. All three start driving directions.
  */
-export function navAppUrl(
-  app: NavAppId,
-  destination: GeoPoint,
-  placeQuery?: string | null,
-  via?: GeoPoint | null
-): string {
+export function navAppUrl(app: NavAppId, destination: GeoPoint, placeQuery?: string | null): string {
   const lat = destination.latitude.toFixed(6);
   const lng = destination.longitude.toFixed(6);
   switch (app) {
     case 'waze':
       return `https://waze.com/ul?ll=${lat}%2C${lng}&navigate=yes`;
     case 'google':
-      // dir_action=navigate starts driving straight away. Without it Google
-      // opens the route preview, and while it is already navigating it
-      // first asks "Exit navigation?" (owner, emulator 6 Dec 2026 - Stage 5
-      // Reroute over a running Google Maps).
+      // dir_action=navigate starts driving straight away instead of the
+      // route preview (owner, 6 Dec 2026).
       // Google snaps bare coordinates to the nearest business ("Adelaide
       // Oval Turf Solutions" for the Oval) - the name + address resolves to
       // the place the driver actually picked. Coordinates are the fallback.
       return `https://www.google.com/maps/dir/?api=1&destination=${
         placeQuery ? encodeURIComponent(placeQuery) : `${lat}%2C${lng}`
-      }${
-        // Stage 5 reroute: Google's links take a "via" point; Waze's and
-        // Apple's don't, so those get a two-leg handoff instead
-        // (supportsVia).
-        via ? `&waypoints=${via.latitude.toFixed(6)}%2C${via.longitude.toFixed(6)}` : ''
       }&travelmode=driving&dir_action=navigate`;
     case 'apple':
       return `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`;
   }
-}
-
-/** Whether the app's link can carry a "via" point. Google's documented
- * `waypoints` param; Waze's links take only a destination, and Apple's
- * documented link params have no intermediate stop. */
-export function supportsVia(app: NavAppId): boolean {
-  return app === 'google';
 }

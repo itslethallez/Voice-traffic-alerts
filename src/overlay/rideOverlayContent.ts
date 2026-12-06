@@ -6,9 +6,6 @@ import type { FeedState } from '../screens/cruise/feedState';
 import { wazeTypeToAlertFilter, type AlertFilterCategory } from '../store/settingsDefaults';
 import { colors } from '../theme/tokens';
 import { ROADKILL_ALERTS_ENABLED } from '../config/featureFlags';
-import { projectAlong } from '../geo/alongRoute';
-
-export { projectAlong };
 
 /**
  * What the "Riding shotgun" strip over the nav app says (Android overlay,
@@ -40,27 +37,6 @@ export interface RideOverlayState {
   flashKey: string | null;
   /** Ping centre: teal live, amber stale, coral offline. */
   dotColor: string;
-  /** Stage 5 strip buttons (native, Android); both '' = none. */
-  primaryLabel: string;
-  secondaryLabel: string;
-  /** The driver's own Reroute under the bubble ('' = hidden). Always the
-   * same label and look, whatever is ahead - a control, never a prompt
-   * (CLAUDE.md: never suggest a reroute for police or cameras). */
-  manualLabel: string;
-}
-
-export const MANUAL_REROUTE_LABEL = 'Reroute';
-
-/** Stage 5: a reroute offer or "carry on" takes the strip until it's
- * answered - the buttons are the point. Built by rerouteRuntime. */
-export interface RideOverlayReroute {
-  title: string;
-  subtitle: string;
-  accentColor: string;
-  effect: OverlayEffect;
-  flashKey: string | null;
-  primaryLabel: string;
-  secondaryLabel: string;
 }
 
 /** Expand from the pill when the nearest thing on the route is this close. */
@@ -126,8 +102,6 @@ export interface RideOverlayInput {
    * pressed). null = not moving yet: no strip. */
   journeyStartedAtMs: number | null;
   nowMs: number;
-  /** Stage 5: reroute offer / carry-on in play, or null. */
-  reroute?: RideOverlayReroute | null;
 }
 
 /** How long the strip greets the driver before switching to alerts. */
@@ -135,25 +109,6 @@ export const GREETING_MS = 15_000;
 export const GREETING = "Shotgun's riding with you";
 
 export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | null {
-  const base = buildRideOverlayBase(input);
-  if (!base) return null;
-  const state = { ...base, manualLabel: MANUAL_REROUTE_LABEL };
-  const reroute = input.reroute;
-  if (!reroute) return state;
-  // Degraded confidence is still said under the offer.
-  const feed =
-    input.feedState === 'offline' ? ' · Offline, alerts may be out of date' : input.feedState === 'stale' ? ' · Alerts not updating' : '';
-  return {
-    ...state,
-    ...reroute,
-    subtitle: `${reroute.subtitle}${feed}`,
-    compact: false,
-    // An offer's own Reroute / Keep going replace the plain button.
-    manualLabel: reroute.primaryLabel ? '' : MANUAL_REROUTE_LABEL,
-  };
-}
-
-function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null {
   const { ride, driver, feedState } = input;
   if (ride.status !== 'riding' || !ride.destination || !ride.route || ride.route.polyline.length < 2) return null;
   if (input.journeyStartedAtMs === null) return null;
@@ -186,7 +141,7 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
         ? ' · Alerts not updating'
         : '';
   const dotColor = FEED_DOT[feedState];
-  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor, primaryLabel: '', secondaryLabel: '', manualLabel: '' };
+  const base = { accentColor: colors.accent, effect: 'none' as const, flashKey: null, dotColor };
 
   if (greeting) {
     return { ...base, title: GREETING, subtitle: `On this journey to ${ride.destination.label} · ${onRoute}${feed}`, compact: false };
@@ -215,13 +170,42 @@ function buildRideOverlayBase(input: RideOverlayInput): RideOverlayState | null 
     compact: false,
     flashKey: `${next.id}:${urgent ? 'near' : 'ahead'}`,
     dotColor,
-    primaryLabel: '',
-    secondaryLabel: '',
-    manualLabel: '',
   };
 }
 
 export function formatMeters(meters: number): string {
   if (meters < 1000) return `${Math.max(50, Math.round(meters / 50) * 50)} m`;
   return meters < 10_000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters / 1000)} km`;
+}
+
+/**
+ * Where a point sits along the polyline: metres from the start to its
+ * closest projection, and how far off the line it is. Local equirectangular
+ * maths - fine at route scale.
+ */
+export function projectAlong(point: GeoPoint, polyline: readonly GeoPoint[]): { alongMeters: number; offRouteMeters: number } {
+  const R = 6_371_000;
+  const lat0 = (point.latitude * Math.PI) / 180;
+  const toXY = (p: GeoPoint) => ({
+    x: ((p.longitude * Math.PI) / 180) * Math.cos(lat0) * R,
+    y: ((p.latitude * Math.PI) / 180) * R,
+  });
+  const q = toXY(point);
+  let best = { alongMeters: 0, offRouteMeters: Number.POSITIVE_INFINITY };
+  let walked = 0;
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const a = toXY(polyline[i]);
+    const b = toXY(polyline[i + 1]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / len2));
+    const px = a.x + t * dx;
+    const py = a.y + t * dy;
+    const off = Math.hypot(q.x - px, q.y - py);
+    const segLen = Math.sqrt(len2);
+    if (off < best.offRouteMeters) best = { alongMeters: walked + t * segLen, offRouteMeters: off };
+    walked += segLen;
+  }
+  return best;
 }
