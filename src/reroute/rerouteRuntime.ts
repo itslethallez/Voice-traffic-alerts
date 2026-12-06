@@ -1,18 +1,20 @@
 import type { WazeAlert } from '../api/waze/types';
 import { haversineDistance } from '../geo/distance';
-import { projectAlong } from '../geo/alongRoute';
+import { pointAlong, projectAlong } from '../geo/alongRoute';
 import { formatMeters, type RideOverlayReroute } from '../overlay/rideOverlayContent';
 import { colors } from '../theme/tokens';
 import type { GeoPoint } from '../geo/types';
-import { NAV_APP_LABELS, supportsVia, type NavAppId } from '../handoff/navApps';
 import { useHandoffStore, type HandoffDestination } from '../store/useHandoffStore';
 import { useRerouteStore, type RerouteOffer } from '../store/useRerouteStore';
-import { planDetour, type DetourResult, type PlanDetourInput } from './planDetour';
+import { planDetour, type Detour, type DetourResult, type PlanDetourInput } from './planDetour';
 import { OFFER_CORRIDOR_M, OFFER_MAX_AHEAD_M, OFFER_MIN_AHEAD_M, rerouteReasonFor, type RerouteReason } from './rerouteRules';
+import { coachStart, coachUpdate, newCoachProgress, type CoachProgress } from './detourCoach';
 import {
   addedLabel,
-  carryOnSpoken,
-  carryOnTitle,
+  backOnRouteSpoken,
+  coachStartSpoken,
+  coachTitle,
+  noOtherWaySpoken,
   offDetourSpoken,
   offerSpoken,
   offerTitle,
@@ -27,13 +29,17 @@ import {
  * - Offer: the nearest crash / closure / flood / fire / animal on the ride's
  *   route, 0.8-5 km ahead, once per alert, only if a detour that really
  *   misses it exists. Never police or cameras (rerouteRules.NEVER_OFFERED).
- * - Accept: Google Maps gets the detour's via point as a waypoint; Waze and
- *   Apple Maps are sent to the via point, then "Carry on" sends them on.
+ * - Accept: Shotgun talks the driver around it, turn by turn, by voice and
+ *   on the strip (detourCoach.ts), until they are back on their route past
+ *   it. Nothing is sent to the nav app, which stays in front and reroutes
+ *   itself (owner decision 6 Dec 2026: a new route always made Google Maps
+ *   ask "Exit navigation?", and drivers keep their own nav app).
  * - The driver's own Reroute button (manualReroute) is always there while
- *   riding and never looks at what is ahead.
+ *   riding and never looks at what is ahead: it coaches a different way
+ *   past the stretch of road just ahead.
  *
- * Plain TypeScript: opening apps and actionable notifications come through
- * RerouteHost, installed by nativeReroute.ts at startup.
+ * Plain TypeScript: actionable notifications come through RerouteHost,
+ * installed by nativeReroute.ts at startup.
  */
 export type RerouteSource = 'card' | 'notification' | 'strip';
 
@@ -43,20 +49,15 @@ export interface RerouteNotice {
 }
 
 export interface RerouteHost {
-  openNavApp(app: NavAppId, destination: GeoPoint, placeQuery: string | null, via: GeoPoint | null): Promise<boolean>;
   /** Actionable "Reroute / Keep going" notification (skipped on screen). */
   showOffer(notice: RerouteNotice): void;
-  /** Actionable "Carry on" notification for the Waze / Apple second leg. */
-  showCarryOn(notice: RerouteNotice): void;
   /** Plain banner - a disclosure, no buttons. */
   showNotice(notice: RerouteNotice): void;
   clear(): void;
 }
 
 const NO_HOST: RerouteHost = {
-  openNavApp: async () => false,
   showOffer: () => undefined,
-  showCarryOn: () => undefined,
   showNotice: () => undefined,
   clear: () => undefined,
 };
@@ -75,11 +76,8 @@ export function setReroutePlanner(next: Planner | null): void {
   planner = next ?? ((input) => planDetour(input));
 }
 
-/** Within this of the via point, the driver is around it. */
-export const VIA_REACHED_M = 250;
 /** Further than this from the detour for OFF_DETOUR_FIXES fixes in a row = left it. */
-/** Lenient: Waze / Apple pick their own way to the via point. */
-export const OFF_DETOUR_M = 300;
+export const OFF_DETOUR_M = 150;
 export const OFF_DETOUR_FIXES = 4;
 /** An offer this close to the alert is too late to act on - withdrawn. */
 export const OFFER_WITHDRAW_M = OFFER_MIN_AHEAD_M / 2;
@@ -102,27 +100,10 @@ let pendingSpeech: { text: string; atMs: number } | null = null;
 /** "Left the detour" on the strip: the banner is skipped while the strip
  * shows, so the strip must say it, or it would be voice-only. */
 export const NOTICE_ON_STRIP_MS = 60_000;
-/** Google Maps asks "Exit navigation?" before it takes a new route from
- * another app while it is already navigating, and no link or intent skips
- * that (owner, emulator 6 Dec 2026). So after Shotgun hands Google a new
- * route, the strip and the voice say to tap Yes. */
-export const GOOGLE_CONFIRM_MS = 20_000;
-export const GOOGLE_CONFIRM_SPOKEN = 'Tap Yes in Google Maps to switch route.';
 let stripNotice: { title: string; subtitle: string; accentColor: string; untilMs: number } | null = null;
-
-/** After Shotgun opens Google Maps with a new route mid-ride. */
-function promptGoogleConfirm(app: NavAppId): void {
-  if (app !== 'google') return;
-  const now = Date.now();
-  stripNotice = {
-    title: 'Tap Yes in Google Maps',
-    subtitle: 'Google asks before it switches to the new route',
-    accentColor: colors.accent,
-    untilMs: now + GOOGLE_CONFIRM_MS,
-  };
-  say(GOOGLE_CONFIRM_SPOKEN, now);
-  console.log('[reroute] handed Google Maps a new route - told the driver to tap Yes on its "Exit navigation?"');
-}
+let coachProgress: CoachProgress = newCoachProgress();
+/** The driver's own Reroute: avoid the road from here to this far ahead. */
+export const MANUAL_AVOID_AHEAD_M = 1_000;
 
 export function resetReroute(): void {
   handled.clear();
@@ -133,6 +114,7 @@ export function resetReroute(): void {
   offerMissingFixes = 0;
   pendingSpeech = null;
   stripNotice = null;
+  coachProgress = newCoachProgress();
   const store = useRerouteStore.getState();
   if (store.offer || store.leg) host.clear();
   store.reset();
@@ -254,68 +236,69 @@ function withdrawStaleOffer(position: GeoPoint, alerts: readonly WazeAlert[]): v
   }
 }
 
+function noticeOnStrip(title: string, subtitle: string, accentColor: string): void {
+  stripNotice = { title, subtitle, accentColor, untilMs: Date.now() + NOTICE_ON_STRIP_MS };
+}
+
 function trackLeg(position: GeoPoint): void {
   const { leg } = useRerouteStore.getState();
-  if (!leg || leg.phase !== 'to-via') return;
-  const ride = useHandoffStore.getState();
-  if (haversineDistance(position, leg.via) <= VIA_REACHED_M) {
+  if (!leg) return;
+  const update = coachUpdate(leg.coach, coachProgress, position);
+  if (update.done) {
+    console.log('[reroute] back on the route - coaching over, the nav app carries on');
     offDetourFixes = 0;
-    if (supportsVia(leg.app)) {
-      console.log(`[reroute] past the via point - ${leg.app} carries on by itself`);
-      useRerouteStore.getState().setLeg(null);
-      return;
-    }
-    const appLabel = NAV_APP_LABELS[leg.app];
-    const destinationLabel = ride.destination?.label ?? 'your destination';
-    console.log(`[reroute] past the via point - waiting for carry on (${leg.app})`);
-    useRerouteStore.getState().setLeg({ ...leg, phase: 'past-via' });
-    say(carryOnSpoken(leg.reason, appLabel, destinationLabel), Date.now());
-    host.showCarryOn({ title: carryOnTitle(destinationLabel), body: `You're around the ${rerouteNoun(leg.reason)} · Tap to set ${appLabel} going again` });
+    useRerouteStore.getState().setLeg(null);
+    const text = backOnRouteSpoken(leg.reason);
+    say(text, Date.now());
+    noticeOnStrip("You're back on your route", leg.reason ? `Past the ${rerouteNoun(leg.reason)}` : 'Your nav app takes it from here', colors.accent);
     return;
   }
-  const off = projectAlong(position, leg.polyline).offRouteMeters;
+  const off = projectAlong(position, leg.coach.polyline).offRouteMeters;
   offDetourFixes = off > OFF_DETOUR_M ? offDetourFixes + 1 : 0;
   if (offDetourFixes >= OFF_DETOUR_FIXES) {
-    console.warn(`[reroute] left the detour (${Math.round(off)}m off for ${offDetourFixes} fixes) - disclosing`);
+    console.warn(`[reroute] left the detour (${Math.round(off)}m off for ${offDetourFixes} fixes) - coaching stopped, disclosing`);
     offDetourFixes = 0;
     useRerouteStore.getState().setLeg(null);
     const text = offDetourSpoken(leg.reason);
     say(text, Date.now());
     host.showNotice({ title: text, body: null });
-    stripNotice = {
-      title: 'Left the detour',
-      subtitle: `The ${rerouteNoun(leg.reason)} may still be on your route`,
-      accentColor: colors.caution,
-      untilMs: Date.now() + NOTICE_ON_STRIP_MS,
-    };
+    noticeOnStrip(
+      'Left the detour',
+      leg.reason ? `The ${rerouteNoun(leg.reason)} may still be on your route` : 'Follow your nav app',
+      colors.caution
+    );
+    return;
+  }
+  if (update.speech) {
+    console.log(`[reroute] coaching: ${update.speech}`);
+    say(update.speech, Date.now());
+  }
+  if (update.next?.instruction !== leg.next?.instruction || Math.abs((update.next?.meters ?? 0) - (leg.next?.meters ?? 0)) >= 10) {
+    useRerouteStore.getState().setLeg({ ...leg, next: update.next });
   }
 }
 
-function placeQueryFor(destination: HandoffDestination): string {
-  return destination.address ? `${destination.label}, ${destination.address}` : destination.label;
+/** Starts voice coaching around `detour`. The nav app is left alone. */
+function startCoaching(reason: RerouteReason | null, detour: Detour, from: GeoPoint): void {
+  coachProgress = newCoachProgress();
+  offDetourFixes = 0;
+  stripNotice = null;
+  const { firstTurn, next } = coachStart(detour.coach, coachProgress, from);
+  useHandoffStore.getState().setRoutePolyline(detour.polyline, detour.durationSeconds, detour.distanceMeters);
+  useRerouteStore.getState().setOffer(null);
+  useRerouteStore.getState().setLeg({ reason, coach: detour.coach, next });
+  say(coachStartSpoken(reason, firstTurn), Date.now());
+  host.clear();
 }
 
-/** Reroute (card button or notification action). */
-export async function acceptReroute(source: RerouteSource): Promise<boolean> {
+/** Reroute (card, strip or notification button): Shotgun talks the driver
+ * around it. Nothing is opened - the nav app stays in front. */
+export function acceptReroute(source: RerouteSource): boolean {
   const { offer } = useRerouteStore.getState();
   const ride = useHandoffStore.getState();
-  if (!offer || !ride.app || !ride.destination || ride.status !== 'riding') return false;
-  const app = ride.app;
-  const { via, polyline, durationSeconds, distanceMeters } = offer.detour;
-  const opened = supportsVia(app)
-    ? await host.openNavApp(app, ride.destination.point, placeQueryFor(ride.destination), via)
-    : await host.openNavApp(app, via, null, null);
-  if (!opened) {
-    console.warn(`[reroute] accepted (${source}) but ${app} would not open`);
-    return false;
-  }
-  console.log(`[reroute] accepted (${source}) - ${app} ${supportsVia(app) ? 'with via point' : 'to the via point first'}`);
-  useHandoffStore.getState().setRoutePolyline(polyline, durationSeconds, distanceMeters);
-  useRerouteStore.getState().setOffer(null);
-  useRerouteStore.getState().setLeg({ app, reason: offer.reason, via, polyline, phase: 'to-via' });
-  offDetourFixes = 0;
-  host.clear();
-  promptGoogleConfirm(app);
+  if (!offer || ride.status !== 'riding') return false;
+  console.log(`[reroute] accepted (${source}) - coaching around the ${offer.reason}`);
+  startCoaching(offer.reason, offer.detour, lastPosition ?? offer.detour.polyline[0]);
   return true;
 }
 
@@ -328,57 +311,51 @@ export function declineReroute(source: RerouteSource): void {
   host.clear();
 }
 
-/** Second leg for Waze / Apple Maps: on to the real destination. */
-export async function carryOn(source: RerouteSource): Promise<boolean> {
+/** "Stop" while coaching: the driver goes back to following the nav app. */
+export function stopCoaching(source: RerouteSource): void {
   const { leg } = useRerouteStore.getState();
-  const ride = useHandoffStore.getState();
-  if (!leg || leg.phase !== 'past-via' || !ride.destination) return false;
-  const opened = await host.openNavApp(leg.app, ride.destination.point, placeQueryFor(ride.destination), null);
-  if (!opened) {
-    console.warn(`[reroute] carry on (${source}) but ${leg.app} would not open`);
-    return false;
-  }
-  console.log(`[reroute] carry on (${source}) - ${leg.app} back to "${ride.destination.label}"`);
-  useRerouteStore.getState().setLeg(null);
-  host.clear();
-  return true;
-}
-
-/** "Done" on the carry-on card: the driver sorts the nav app out themselves. */
-export function dismissCarryOn(): void {
-  const { leg } = useRerouteStore.getState();
-  if (!leg || leg.phase !== 'past-via') return;
-  console.log('[reroute] carry on dismissed by the driver');
+  if (!leg) return;
+  console.log(`[reroute] coaching stopped by the driver (${source})`);
   useRerouteStore.getState().setLeg(null);
   host.clear();
 }
 
 /**
- * The driver's own Reroute button: reopens their nav app to the
- * destination so it plans a fresh route from here. Available whatever is
- * ahead or behind (CLAUDE.md) - it never looks at alerts, so it can't be
- * a suggestion about police or cameras.
+ * The driver's own Reroute button: coaches a different way past the
+ * stretch of road just ahead (MANUAL_AVOID_AHEAD_M). Available whatever is
+ * ahead or behind (CLAUDE.md) - it never looks at alerts, so it can't be a
+ * suggestion about police or cameras.
  */
 export async function manualReroute(): Promise<boolean> {
   const ride = useHandoffStore.getState();
-  if (ride.status !== 'riding' || !ride.app || !ride.destination) return false;
-  const opened = await host.openNavApp(ride.app, ride.destination.point, placeQueryFor(ride.destination), null);
-  if (!opened) {
-    console.warn(`[reroute] driver reroute - ${ride.app} would not open`);
+  const route = ride.route?.polyline;
+  const position = lastPosition;
+  const store = useRerouteStore.getState();
+  if (ride.status !== 'riding' || !ride.destination || !route || route.length < 2 || !position) return false;
+  if (store.leg || planning) return false;
+  const along = projectAlong(position, route).alongMeters;
+  const avoid = pointAlong(route, along + MANUAL_AVOID_AHEAD_M);
+  const destination = ride.destination;
+  planning = true;
+  console.log('[reroute] driver reroute - looking for a different way past the road ahead');
+  const result = await planner({ origin: position, destination: destination.point, alert: avoid, route }).catch(
+    (): DetourResult => ({ kind: 'none', reason: 'failed' })
+  );
+  planning = false;
+  if (useHandoffStore.getState().destination !== destination || useHandoffStore.getState().status !== 'riding') return false;
+  if (result.kind === 'none') {
+    console.log(`[reroute] driver reroute - no other way: ${result.reason}`);
+    say(noOtherWaySpoken(), Date.now());
+    noticeOnStrip('No other way from here', 'Stay with your nav app', colors.caution);
     return false;
   }
-  console.log(`[reroute] driver reroute - ${ride.app} replanning to "${ride.destination.label}"`);
-  const store = useRerouteStore.getState();
-  if (store.offer || store.leg) host.clear();
-  store.reset();
-  offDetourFixes = 0;
-  promptGoogleConfirm(ride.app);
+  if (store.offer) host.clear();
+  console.log('[reroute] driver reroute - coaching a different way');
+  startCoaching(null, result.detour, lastPosition ?? position);
   return true;
 }
 
-/** The Android strip while an offer or carry-on waits: it names the
- * offered alert itself (the strip's own lead may be a different one) and
- * carries the two buttons. */
+/** The Android strip while an offer waits or Shotgun is coaching. */
 export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute | null {
   const { offer, leg } = useRerouteStore.getState();
   if (offer) {
@@ -394,16 +371,15 @@ export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute
       secondaryLabel: 'Keep going',
     };
   }
-  if (leg?.phase === 'past-via') {
-    const destination = useHandoffStore.getState().destination?.label ?? 'your destination';
+  if (leg) {
     return {
-      title: carryOnTitle(destination),
-      subtitle: `You're around the ${rerouteNoun(leg.reason)}`,
+      title: leg.next ? `${leg.next.instruction} · ${formatMeters(leg.next.meters)}` : 'Going around',
+      subtitle: `${coachTitle(leg.reason)} · Follow me, not your nav app`,
       accentColor: colors.accent,
       effect: 'none',
-      flashKey: null,
-      primaryLabel: 'Carry on',
-      secondaryLabel: 'Done',
+      flashKey: leg.next ? `coach:${leg.next.instruction}` : null,
+      primaryLabel: '',
+      secondaryLabel: '',
     };
   }
   if (stripNotice && Date.now() < stripNotice.untilMs) {
@@ -428,14 +404,8 @@ export function handleStripAction(action: 'primary' | 'secondary' | 'manual'): v
     void manualReroute();
     return;
   }
-  const { offer, leg } = useRerouteStore.getState();
-  if (offer) {
-    if (action === 'primary') void acceptReroute('strip');
-    else declineReroute('strip');
-    return;
-  }
-  if (leg?.phase === 'past-via') {
-    if (action === 'primary') void carryOn('strip');
-    else dismissCarryOn();
-  }
+  const { offer } = useRerouteStore.getState();
+  if (!offer) return;
+  if (action === 'primary') acceptReroute('strip');
+  else declineReroute('strip');
 }

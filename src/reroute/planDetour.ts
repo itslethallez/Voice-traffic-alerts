@@ -3,6 +3,7 @@ import type { MapboxDirectionsResponse, MapboxRoute } from '../api/mapbox/types'
 import { pointAlong, projectAlong } from '../geo/alongRoute';
 import type { GeoPoint } from '../geo/types';
 import { MAX_ADDED_SECONDS } from './rerouteRules';
+import { buildCoachPlan, pickRejoin, type CoachPlan } from './detourCoach';
 
 /**
  * Stage 5: works out a way around one alert on the handed-off route.
@@ -14,13 +15,17 @@ import { MAX_ADDED_SECONDS } from './rerouteRules';
  * the point, the excluded one 109 m). Because exclusion is best-effort, the
  * detour is only used if its geometry really stays clear of the alert.
  *
- * The result carries a "via" point on the detour, level with the alert:
- * Google Maps gets it as a waypoint; Waze and Apple Maps (no waypoint in
- * their links) are sent to it first and then on to the destination.
+ * The result carries the coaching plan (detourCoach.ts): the detour's turns
+ * up to where it meets the original route again past the alert. Nothing is
+ * sent to the driver's nav app (owner decision 6 Dec 2026).
  */
 export interface Detour {
+  /** A detour point well off the original route, level with the alert -
+   * proof the detour really leaves the road. */
   via: GeoPoint;
   polyline: GeoPoint[];
+  /** Turn-by-turn coaching up to the rejoin point. */
+  coach: CoachPlan;
   durationSeconds: number;
   distanceMeters: number;
   /** Extra time over the normal route right now; never negative. */
@@ -29,7 +34,7 @@ export interface Detour {
 
 export type DetourResult =
   | { kind: 'ok'; detour: Detour }
-  | { kind: 'none'; reason: 'no-route' | 'not-clear' | 'too-long' | 'no-via' | 'failed' };
+  | { kind: 'none'; reason: 'no-route' | 'not-clear' | 'too-long' | 'no-via' | 'no-rejoin' | 'failed' };
 
 /** Excluded points either side of the alert along the route: a crash
  * blocks a stretch, not a single node - one point only gets a sidestep
@@ -80,10 +85,13 @@ export async function planDetour(input: PlanDetourInput, fetcher: DirectionsFetc
   const normalPolyline = normal.geometry.coordinates.map(([longitude, latitude]) => ({ latitude, longitude }));
   const via = pickViaPoint(polyline, normalPolyline, input.alert);
   if (!via) return { kind: 'none', reason: 'no-via' };
+  const rejoin = pickRejoin(polyline, normalPolyline, input.alert, EXCLUDE_SPREAD_M);
+  if (!rejoin) return { kind: 'none', reason: 'no-rejoin' };
+  const coach = buildCoachPlan(polyline, around.legs.flatMap((leg) => leg.steps), rejoin);
 
   return {
     kind: 'ok',
-    detour: { via, polyline, durationSeconds: around.duration, distanceMeters: around.distance, addedSeconds },
+    detour: { via, polyline, coach, durationSeconds: around.duration, distanceMeters: around.distance, addedSeconds },
   };
 }
 

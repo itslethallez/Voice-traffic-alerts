@@ -148,8 +148,8 @@ export function buildRideOverlay(input: RideOverlayInput): RideOverlayState | nu
     ...reroute,
     subtitle: `${reroute.subtitle}${feed}`,
     compact: false,
-    // An offer's own Reroute / Keep going replace the plain button.
-    manualLabel: reroute.primaryLabel ? '' : MANUAL_REROUTE_LABEL,
+    // An offer's buttons, coaching or a notice replace the plain button.
+    manualLabel: '',
   };
 }
 

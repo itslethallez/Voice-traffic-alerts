@@ -1,5 +1,5 @@
 import type { WazeAlert } from '../../api/waze/types';
-import type { MapboxDirectionsResponse } from '../../api/mapbox/types';
+import type { MapboxDirectionsResponse, MapboxRouteStep } from '../../api/mapbox/types';
 import type { GeoPoint } from '../../geo/types';
 import { navAppUrl, supportsVia, type NavAppId } from '../../handoff/navApps';
 import { buildRideOverlay } from '../../overlay/rideOverlayContent';
@@ -15,12 +15,12 @@ import {
   type DetourResult,
 } from '../planDetour';
 import { NEVER_OFFERED, rerouteReasonFor } from '../rerouteRules';
+import { buildCoachPlan, pickRejoin } from '../detourCoach';
 import {
   acceptReroute,
-  carryOn,
   declineReroute,
   manualReroute,
-  GOOGLE_CONFIRM_SPOKEN,
+  stopCoaching,
   MISSING_FIXES_TO_WITHDRAW,
   OFF_DETOUR_FIXES,
   handleStripAction,
@@ -32,7 +32,7 @@ import {
   updateReroute,
   type RerouteHost,
 } from '../rerouteRuntime';
-import { addedLabel, offerSpoken } from '../rerouteText';
+import { addedLabel, backOnRouteSpoken, noOtherWaySpoken, offerSpoken } from '../rerouteText';
 
 /** Straight road north from (-35.0, 138.6), ~11 km. */
 const LNG = 138.6;
@@ -73,30 +73,49 @@ function alert(overrides: Partial<WazeAlert> & { at: GeoPoint }): WazeAlert {
   } as WazeAlert;
 }
 
+/** For the runtime tests (crash at 3 km): right onto Side Street at 1 km,
+ * 400 m east, left onto Main North Road at 3.5 km, back on the route. */
+const COACH_DETOUR: GeoPoint[] = [north(0), north(1000), north(1000, 400), north(3500, 400), north(3500), north(11_000)];
+const line = (...points: GeoPoint[]) => ({ type: 'LineString' as const, coordinates: points.map((p) => [p.longitude, p.latitude] as [number, number]) });
+const step = (instruction: string, type: string, at: GeoPoint, distance: number, ...path: GeoPoint[]): MapboxRouteStep => ({
+  maneuver: { instruction, type, location: [at.longitude, at.latitude] },
+  distance,
+  duration: distance / 15,
+  name: '',
+  geometry: line(...path),
+});
+const COACH_STEPS: MapboxRouteStep[] = [
+  step('Drive north', 'depart', north(0), 1000, north(0), north(1000)),
+  step('Turn right onto Side Street', 'turn', north(1000), 2900, north(1000), north(1000, 400), north(3500, 400)),
+  step('Turn left onto Main North Road', 'turn', north(3500, 400), 7900, north(3500, 400), north(3500), north(11_000)),
+  step('You have arrived', 'arrive', north(11_000), 0, north(11_000), north(11_000)),
+];
+const COACH_REJOIN = pickRejoin(COACH_DETOUR, ROUTE, north(3000), 150);
+if (!COACH_REJOIN) throw new Error('test fixture: the coach detour must rejoin');
 const OK_DETOUR: DetourResult = {
   kind: 'ok',
-  detour: { via: north(2000, 400), polyline: DETOUR, durationSeconds: 900, distanceMeters: 11_800, addedSeconds: 180 },
+  detour: {
+    via: north(2000, 400),
+    polyline: COACH_DETOUR,
+    coach: buildCoachPlan(COACH_DETOUR, COACH_STEPS, COACH_REJOIN),
+    durationSeconds: 900,
+    distanceMeters: 11_800,
+    addedSeconds: 180,
+  },
 };
 
 function fakeHost() {
-  const opened: { app: NavAppId; destination: GeoPoint; via: GeoPoint | null }[] = [];
   const offers: string[] = [];
-  const carryOns: string[] = [];
   const notices: string[] = [];
   let clears = 0;
   const host: RerouteHost = {
-    openNavApp: async (app, destination, _query, via) => {
-      opened.push({ app, destination, via });
-      return true;
-    },
     showOffer: (n) => offers.push(n.title),
-    showCarryOn: (n) => carryOns.push(n.title),
     showNotice: (n) => notices.push(n.title),
     clear: () => {
       clears += 1;
     },
   };
-  return { host, opened, offers, carryOns, notices, clears: () => clears };
+  return { host, offers, notices, clears: () => clears };
 }
 
 function startRide(app: NavAppId) {
@@ -150,6 +169,11 @@ describe('planDetour', () => {
     const via = pickViaPoint(DETOUR, ROUTE, crash);
     expect(via).toEqual(north(2000, 400));
     expect(pickViaPoint(ROUTE, ROUTE, crash)).toBeNull();
+  });
+
+  it('coaches only up to where the detour is back on the route, past the alert', () => {
+    expect(pickRejoin(DETOUR, ROUTE, crash, 150)?.point).toEqual(north(3000));
+    expect(pickRejoin(ROUTE, ROUTE, crash, 150)).toBeNull();
   });
 
   const response = (polyline: GeoPoint[], duration: number): MapboxDirectionsResponse =>
@@ -250,51 +274,42 @@ describe('reroute runtime', () => {
     expect(planner).not.toHaveBeenCalled();
   });
 
-  it('Google Maps: Reroute opens it with the via point and follows the detour', async () => {
-    startRide('google');
-    updateReroute(north(0), 1_000, [crash]);
-    await flush();
-    expect(await acceptReroute('card')).toBe(true);
-    expect(fake.opened).toEqual([{ app: 'google', destination: DESTINATION, via: north(2000, 400) }]);
-    expect(useHandoffStore.getState().route?.polyline).toBe(DETOUR);
-    expect(useRerouteStore.getState().leg?.phase).toBe('to-via');
-    updateReroute(north(2000, 400), 2_000, [crash]);
-    expect(useRerouteStore.getState().leg).toBeNull();
-  });
-
-  it('Google Maps: after Reroute, the strip and voice say to tap Yes on its "Exit navigation?"', async () => {
+  it('Reroute coaches the driver around it by voice, turn by turn, and hands back once on the route', async () => {
     startRide('google');
     updateReroute(north(0), 1_000, [crash]);
     await flush();
     takeRerouteSpeech(1_000);
-    expect(await acceptReroute('strip')).toBe(true);
-    expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
-    expect(rerouteStripState(north(0))).toMatchObject({ title: 'Tap Yes in Google Maps', primaryLabel: '', secondaryLabel: '' });
-  });
+    expect(acceptReroute('card')).toBe(true);
+    expect(useHandoffStore.getState().route?.polyline).toBe(COACH_DETOUR);
+    const start = takeRerouteSpeech(Date.now());
+    expect(start).toMatch(/talk you around the crash/);
+    expect(start).toMatch(/may say to turn around/);
+    expect(start).toMatch(/In 1 kilometre, turn right onto Side Street\.$/);
 
-  it('Waze: sent to the via point first, then Carry on sends it to the destination', async () => {
-    startRide('waze');
-    updateReroute(north(0), 1_000, [crash]);
-    await flush();
-    takeRerouteSpeech(1_000);
-    await acceptReroute('notification');
-    expect(fake.opened[0]).toEqual({ app: 'waze', destination: north(2000, 400), via: null });
-    updateReroute(north(1900, 400), 2_000, [crash]);
-    expect(useRerouteStore.getState().leg?.phase).toBe('past-via');
-    expect(fake.carryOns).toEqual(['Carry on to Adelaide Oval']);
-    expect(takeRerouteSpeech(Date.now())).toMatch(/Tap carry on and I'll set Waze back to Adelaide Oval/);
-    expect(rerouteStripState(north(1900, 400))).toMatchObject({ title: 'Carry on to Adelaide Oval', primaryLabel: 'Carry on', secondaryLabel: 'Done' });
-    expect(await carryOn('card')).toBe(true);
-    expect(fake.opened[1]).toEqual({ app: 'waze', destination: DESTINATION, via: null });
+    updateReroute(north(520), 2_000, [crash]);
+    expect(takeRerouteSpeech(Date.now())).toBe('In 500 metres, turn right onto Side Street.');
+    updateReroute(north(530), 2_100, [crash]);
+    expect(takeRerouteSpeech(Date.now())).toBeNull();
+
+    updateReroute(north(1000, 200), 3_000, [crash]);
+    expect(rerouteStripState(north(1000, 200))?.title).toMatch(/^Turn left onto Main North Road · /);
+    expect(rerouteStripState(north(1000, 200))?.subtitle).toBe('Going around the crash · Follow me, not your nav app');
+
+    updateReroute(north(3400, 400), 4_000, [crash]);
+    expect(takeRerouteSpeech(Date.now())).toMatch(/turn left onto Main North Road/);
+
+    updateReroute(north(3500, 20), 5_000, [crash]);
     expect(useRerouteStore.getState().leg).toBeNull();
+    expect(takeRerouteSpeech(Date.now())).toBe(backOnRouteSpoken('crash'));
+    expect(rerouteStripState(north(3500))?.title).toBe("You're back on your route");
   });
 
   it('says so when the driver leaves the detour - never silent', async () => {
     startRide('waze');
     updateReroute(north(0), 1_000, [crash]);
     await flush();
-    takeRerouteSpeech(1_000);
-    await acceptReroute('card');
+    acceptReroute('card');
+    takeRerouteSpeech(Date.now());
     for (let i = 0; i < OFF_DETOUR_FIXES; i++) updateReroute(north(1500, -800), 2_000 + i, [crash]);
     expect(useRerouteStore.getState().leg).toBeNull();
     expect(fake.notices).toHaveLength(1);
@@ -305,6 +320,15 @@ describe('reroute runtime', () => {
       subtitle: 'The crash may still be on your route',
       primaryLabel: '',
     });
+  });
+
+  it('Stop ends the coaching', async () => {
+    startRide('google');
+    updateReroute(north(0), 1_000, [crash]);
+    await flush();
+    acceptReroute('notification');
+    stopCoaching('card');
+    expect(useRerouteStore.getState().leg).toBeNull();
   });
 
   it('withdraws an offer once the alert is gone from the feed', async () => {
@@ -340,37 +364,43 @@ describe('reroute runtime', () => {
     expect(planner).toHaveBeenCalledTimes(1);
   });
 
-  it('strip buttons: Reroute / Keep going, then Carry on / Done', async () => {
+  it('strip buttons: Reroute starts coaching, Keep going declines', async () => {
     startRide('waze');
     updateReroute(north(0), 1_000, [crash]);
     await flush();
     handleStripAction('primary');
-    await flush();
-    expect(fake.opened[0]).toEqual({ app: 'waze', destination: north(2000, 400), via: null });
-    updateReroute(north(2000, 400), 2_000, [crash]);
-    handleStripAction('secondary');
-    expect(useRerouteStore.getState().leg).toBeNull();
-    expect(fake.opened).toHaveLength(1);
-  });
-
-  it("the driver's own Reroute replans to the destination whatever is ahead", async () => {
-    startRide('apple');
-    updateReroute(north(0), 1_000, [alert({ alert_id: 'p', type: 'POLICE', at: north(2000) })]);
-    expect(await manualReroute()).toBe(true);
-    expect(fake.opened).toEqual([{ app: 'apple', destination: DESTINATION, via: null }]);
-  });
-
-  it("the driver's own Reroute: Google gets the tap-Yes prompt, other apps don't", async () => {
-    startRide('google');
-    expect(await manualReroute()).toBe(true);
-    expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
-    expect(rerouteStripState(north(0))?.title).toBe('Tap Yes in Google Maps');
+    expect(useRerouteStore.getState().leg?.reason).toBe('crash');
     resetReroute();
     useHandoffStore.getState().end();
     startRide('waze');
+    updateReroute(north(0), 1_000, [crash]);
+    await flush();
+    handleStripAction('secondary');
+    expect(useRerouteStore.getState().offer).toBeNull();
+    expect(useRerouteStore.getState().leg).toBeNull();
+  });
+
+  it("the driver's own Reroute coaches a different way past the road ahead, whatever is there", async () => {
+    startRide('apple');
+    const planner = jest.fn(async () => OK_DETOUR);
+    setReroutePlanner(planner);
+    updateReroute(north(0), 1_000, [alert({ alert_id: 'p', type: 'POLICE', at: north(2000) })]);
+    await flush();
+    expect(planner).not.toHaveBeenCalled();
     expect(await manualReroute()).toBe(true);
-    expect(takeRerouteSpeech(Date.now())).toBeNull();
-    expect(rerouteStripState(north(0))).toBeNull();
+    const avoided = (planner.mock.calls[0] as unknown as [{ alert: GeoPoint }])[0].alert;
+    expect(Math.round((avoided.latitude - -35) * M_PER_DEG_LAT)).toBe(1000);
+    expect(useRerouteStore.getState().leg?.reason).toBeNull();
+    expect(takeRerouteSpeech(Date.now())).toMatch(/talk you a different way/);
+  });
+
+  it("the driver's own Reroute says so when there is no other way", async () => {
+    startRide('google');
+    setReroutePlanner(async () => ({ kind: 'none', reason: 'not-clear' }));
+    updateReroute(north(0), 1_000, []);
+    expect(await manualReroute()).toBe(false);
+    expect(takeRerouteSpeech(Date.now())).toBe(noOtherWaySpoken());
+    expect(rerouteStripState(north(0))?.title).toBe('No other way from here');
   });
 
   it('a ride ending clears everything', async () => {
@@ -394,9 +424,9 @@ describe('reroute links, wording and strip', () => {
 
   it('says "tap", never "say", and how long it adds', () => {
     expect(offerSpoken('crash', 'Port Rd', 170)).toBe(
-      "There's a crash on your route, on Port Rd. Tap reroute and I'll send you around it. Adds about 3 minutes."
+      "There's a crash on your route, on Port Rd. Tap reroute and I'll talk you around it. Adds about 3 minutes."
     );
-    expect(offerSpoken('flood', null, 60)).toBe("There's flooding on your route. Tap reroute and I'll send you around it. Adds about a minute.");
+    expect(offerSpoken('flood', null, 60)).toBe("There's flooding on your route. Tap reroute and I'll talk you around it. Adds about a minute.");
     expect(addedLabel(10)).toBe('About the same time');
   });
 
@@ -449,16 +479,19 @@ describe('reroute links, wording and strip', () => {
     }
   });
 
-  it('a strip "manual" tap replans to the destination', async () => {
+  it('a strip "manual" tap starts coaching a different way', async () => {
     const fake = fakeHost();
     setRerouteHost(fake.host);
+    setReroutePlanner(async () => OK_DETOUR);
     resetReroute();
     useHandoffStore.getState().end();
     startRide('google');
+    updateReroute(north(0), 1_000, []);
     handleStripAction('manual');
     await flush();
-    expect(fake.opened).toEqual([{ app: 'google', destination: DESTINATION, via: null }]);
+    expect(useRerouteStore.getState().leg?.reason).toBeNull();
     setRerouteHost(null);
+    setReroutePlanner(null);
   });
 
   it('lets an offer take the strip, with its buttons', () => {

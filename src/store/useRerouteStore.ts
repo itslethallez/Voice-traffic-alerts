@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import type { GeoPoint } from '../geo/types';
-import type { NavAppId } from '../handoff/navApps';
 import type { Detour } from '../reroute/planDetour';
+import type { CoachPlan } from '../reroute/detourCoach';
 import type { RerouteReason } from '../reroute/rerouteRules';
 
-/** Stage 5: Shotgun offering to send the driver around one alert. */
+/** Stage 5: Shotgun offering to talk the driver around one alert. */
 export interface RerouteOffer {
   alertId: string;
   reason: RerouteReason;
@@ -15,16 +15,15 @@ export interface RerouteOffer {
 }
 
 /**
- * The driver took a detour. Google Maps carries the via point itself;
- * Waze and Apple Maps were sent to the via point, so at 'past-via' the
- * driver taps "Carry on" to send them on to the real destination.
+ * Shotgun is coaching the driver around a detour by voice (detourCoach.ts)
+ * while their own nav app stays in front. `reason` is null for the driver's
+ * own Reroute (a different way past the stretch ahead, no alert involved).
  */
 export interface RerouteLeg {
-  app: NavAppId;
-  reason: RerouteReason;
-  via: GeoPoint;
-  polyline: GeoPoint[];
-  phase: 'to-via' | 'past-via';
+  reason: RerouteReason | null;
+  coach: CoachPlan;
+  /** The next turn, for the strip and the card. */
+  next: { instruction: string; meters: number } | null;
 }
 
 interface RerouteState {

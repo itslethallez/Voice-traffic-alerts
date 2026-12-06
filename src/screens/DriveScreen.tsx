@@ -18,8 +18,8 @@ import { NAV_APP_LABELS } from '../handoff/navApps';
 import { isOnRiddenRoute } from '../handoff/onRouteCounts';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { useRerouteStore } from '../store/useRerouteStore';
-import { acceptReroute, carryOn, declineReroute, dismissCarryOn, manualReroute } from '../reroute/rerouteRuntime';
-import { addedLabel, carryOnTitle, offerTitle, rerouteNoun } from '../reroute/rerouteText';
+import { acceptReroute, declineReroute, manualReroute, stopCoaching } from '../reroute/rerouteRuntime';
+import { addedLabel, coachTitle, offerTitle } from '../reroute/rerouteText';
 import { formatMeters } from '../overlay/rideOverlayContent';
 import { RerouteCard } from './cruise/RerouteCard';
 import { HandoffPanel } from './handoff/HandoffPanel';
@@ -252,8 +252,8 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
     };
   }, [latestAnnouncement, latestAnnouncementKey, dismissedAnnouncementKey, nearbyReports, now]);
 
-  // Stage 5: a reroute offer, or the Waze / Apple Maps second leg, takes
-  // the live card's place (mockup board 5).
+  // Stage 5: a reroute offer, or Shotgun coaching the driver around it,
+  // takes the live card's place (mockup board 5).
   const rerouteCard = rerouteOffer ? (
     <RerouteCard
       reason={rerouteOffer.reason}
@@ -262,22 +262,22 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
         driverPosition ? formatMeters(haversineDistance(driverPosition, rerouteOffer.alertPoint)) : null
       )}
       detail={[rerouteOffer.street, addedLabel(rerouteOffer.detour.addedSeconds)].filter(Boolean).join(' · ')}
-      hint="Tap reroute and I'll send you around it."
+      hint="Tap reroute and I'll talk you around it."
       primaryLabel="Reroute"
       secondaryLabel="Keep going"
       onPrimary={() => void acceptReroute('card')}
       onSecondary={() => declineReroute('card')}
     />
-  ) : rerouteLeg?.phase === 'past-via' && handoffDestination ? (
+  ) : rerouteLeg ? (
     <RerouteCard
       reason={rerouteLeg.reason}
-      title={carryOnTitle(handoffDestination.label)}
-      detail={`You're around the ${rerouteNoun(rerouteLeg.reason)}`}
-      hint={`${NAV_APP_LABELS[rerouteLeg.app]} thinks you've arrived. Tap carry on to set it going to ${handoffDestination.label}.`}
-      primaryLabel="Carry on"
-      secondaryLabel="Done"
-      onPrimary={() => void carryOn('card')}
-      onSecondary={dismissCarryOn}
+      title={rerouteLeg.next ? `${rerouteLeg.next.instruction} · ${formatMeters(rerouteLeg.next.meters)}` : 'Going around'}
+      detail={coachTitle(rerouteLeg.reason)}
+      hint="Your nav app may say to turn around. Follow me until I say you're back on your route."
+      primaryLabel="Stop"
+      secondaryLabel=""
+      onPrimary={() => stopCoaching('card')}
+      onSecondary={() => undefined}
     />
   ) : null;
 
@@ -337,7 +337,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
         onPress={() => void manualReroute()}
         style={styles.endButton}
         accessibilityRole="button"
-        accessibilityLabel={`Reroute - ${handoffApp ? NAV_APP_LABELS[handoffApp] : 'your navigation app'} plans a fresh route to ${handoffDestination.label}`}
+        accessibilityLabel="Reroute - Shotgun talks you a different way past the road ahead"
       >
         <Route size={20} strokeWidth={2.2} color={colors.textPrimary} />
         <Text style={styles.destinationLabel}>Reroute</Text>

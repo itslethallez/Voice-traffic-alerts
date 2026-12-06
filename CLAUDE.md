@@ -151,6 +151,24 @@ a **Reroute button while riding** for the driver's own reroute.
   via stop** (Your location -> detour stop -> destination). Screens in
   `design-reference/stage-5-screens/`. iPhone checks open.
 
+### Stage 5 change - voice coaching (owner decision 6 Dec 2026)
+
+Sending a new route to the nav app always made Google Maps ask "Exit
+navigation?" (emulator 6 Dec; no link, intent or bring-to-front avoided
+it), and drivers keep their own nav app. So Shotgun **never sends a route
+to the nav app** any more. Reroute (strip, card, notification - none of them
+opens anything) starts **voice coaching** (`src/reroute/detourCoach.ts`):
+Shotgun speaks the detour's turns (500/200/50 m) and shows the next turn on
+the strip until the driver is back on their route past the alert, then
+says "you're back on your route, your nav app takes it from here". The nav
+app stays in front and reroutes itself; it may say "turn around" - the
+first coaching line warns about that. Leaving the detour is spoken and
+shown. The two-leg Waze / Apple handoff and "Carry on" are gone. The
+driver's own Reroute coaches a different way past the next 1 km (never
+looks at alerts). Cameras: warnings only, never a reroute. Police reroute
+offers: pending owner decision (App Store 1.4.4 risk). Voice "say
+reroute" (mic): planned after coaching is checked.
+
 ## Current status (as of 30 Nov 2026)
 
 **PRs #6, #14 and #5 are merged** into `claude/voice-traffic-alerts-os1jef`

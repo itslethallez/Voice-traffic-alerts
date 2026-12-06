@@ -56,7 +56,7 @@ function article(reason: RerouteReason): string {
 export function offerSpoken(reason: RerouteReason, street: string | null, addedSeconds: number): string {
   const what = `${article(reason)}${NOUN[reason]}`;
   const lead = `There's ${what} on your route${street ? `, on ${street}` : ''}.`;
-  return `${lead} Tap reroute and I'll send you around it. ${addedSpoken(addedSeconds)}`;
+  return `${lead} Tap reroute and I'll talk you around it. ${addedSpoken(addedSeconds)}`;
 }
 
 /** "Crash · 2.1 km on your route". */
@@ -64,18 +64,34 @@ export function offerTitle(reason: RerouteReason, distanceLabel: string | null):
   return distanceLabel ? `${TITLE[reason]} ${distanceLabel} on your route` : `${TITLE[reason]} on your route`;
 }
 
-/** Second leg for Waze / Apple Maps: they were sent to a point on the
- * detour, so they think the driver has arrived. */
-export function carryOnSpoken(reason: RerouteReason, appLabel: string, destinationLabel: string): string {
-  return `You're around the ${NOUN[reason]}. Tap carry on and I'll set ${appLabel} back to ${destinationLabel}.`;
-}
-
-export function carryOnTitle(destinationLabel: string): string {
-  return `Carry on to ${destinationLabel}`;
-}
-
 /** The driver left the detour - the alert may still be ahead. Silence
  * must never read as "all clear". */
-export function offDetourSpoken(reason: RerouteReason): string {
-  return `You've left the detour. The ${NOUN[reason]} may still be on your route.`;
+export function offDetourSpoken(reason: RerouteReason | null): string {
+  return reason
+    ? `You've left the detour. Follow your nav app. The ${NOUN[reason]} may still be on your route.`
+    : "You've left the detour. Follow your nav app.";
+}
+
+/** Coaching (detourCoach.ts) starts: what it's for, that the nav app will
+ * argue, and the first turn. */
+export function coachStartSpoken(reason: RerouteReason | null, firstTurn: string | null): string {
+  const lead = reason ? `OK, I'll talk you around the ${NOUN[reason]}.` : "OK, I'll talk you a different way.";
+  const warn = 'Your nav app may say to turn around. Follow me until I say you are back on your route.';
+  return [lead, warn, firstTurn].filter(Boolean).join(' ');
+}
+
+export function backOnRouteSpoken(reason: RerouteReason | null): string {
+  return reason
+    ? `You're back on your route, past the ${NOUN[reason]}. Your nav app takes it from here.`
+    : "You're back on your route. Your nav app takes it from here.";
+}
+
+/** Strip / card line while coaching: "Going around the crash". */
+export function coachTitle(reason: RerouteReason | null): string {
+  return reason ? `Going around the ${NOUN[reason]}` : 'Going a different way';
+}
+
+/** The driver's own Reroute found nothing better. */
+export function noOtherWaySpoken(): string {
+  return "I couldn't find another way from here. Stay with your nav app.";
 }

@@ -2,40 +2,31 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { bannerPermissionGranted, CHANNEL_ID, ensureChannel } from '../banner/nativeBanner';
 import { presentBanner } from '../banner/bannerPresenter';
-import { openNavApp } from '../handoff/openNavApp';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { colors } from '../theme/tokens';
 import { isRideStripShowing } from '../overlay/nativeRideOverlay';
-import { acceptReroute, carryOn, declineReroute, setRerouteHost, type RerouteNotice } from './rerouteRuntime';
+import { acceptReroute, declineReroute, setRerouteHost, type RerouteNotice } from './rerouteRuntime';
 
 /**
- * Stage 5 native side ([reroute] tag): the reroute offer and the Waze /
- * Apple Maps "Carry on" as notifications with buttons, so the driver can
- * answer while the nav app is in front - on iPhone (no overlays allowed)
- * and on Android (the strip only says one is waiting; its tap opens
- * Shotgun, where the card has the same buttons).
+ * Stage 5 native side ([reroute] tag): the reroute offer as a notification
+ * with buttons, so the driver can answer while the nav app is in front - on
+ * iPhone (no overlays allowed) and on Android when the strip isn't showing.
  *
- * Reroute and Carry on bring Shotgun forward: an app can only open another
- * app from the foreground, and the nav app is opened as soon as Shotgun is
- * active. Keep going doesn't need to.
+ * Neither button opens anything: Reroute starts Shotgun's voice coaching
+ * around the alert (detourCoach.ts) and the nav app stays in front.
  */
 const OFFER_CATEGORY = 'shotgun-reroute';
-const CARRY_ON_CATEGORY = 'shotgun-carry-on';
 const IDENTIFIER = 'shotgun-reroute';
 const ACTION_REROUTE = 'REROUTE';
 const ACTION_KEEP_GOING = 'KEEP_GOING';
-const ACTION_CARRY_ON = 'CARRY_ON';
 
 let categoriesReady: Promise<void> | null = null;
 
 function ensureCategories(): Promise<void> {
   categoriesReady ??= Promise.all([
     Notifications.setNotificationCategoryAsync(OFFER_CATEGORY, [
-      { identifier: ACTION_REROUTE, buttonTitle: 'Reroute', options: { opensAppToForeground: true } },
+      { identifier: ACTION_REROUTE, buttonTitle: 'Reroute', options: { opensAppToForeground: false } },
       { identifier: ACTION_KEEP_GOING, buttonTitle: 'Keep going', options: { opensAppToForeground: false } },
-    ]),
-    Notifications.setNotificationCategoryAsync(CARRY_ON_CATEGORY, [
-      { identifier: ACTION_CARRY_ON, buttonTitle: 'Carry on', options: { opensAppToForeground: true } },
     ]),
   ])
     .then(() => undefined)
@@ -78,27 +69,11 @@ function clear(): void {
   void Notifications.dismissNotificationAsync(IDENTIFIER).catch(() => undefined);
 }
 
-/** Run once Shotgun is in front (the action just brought it forward). */
-function whenActive(run: () => void): void {
-  if (AppState.currentState === 'active') {
-    run();
-    return;
-  }
-  const subscription = AppState.addEventListener('change', (state) => {
-    if (state !== 'active') return;
-    subscription.remove();
-    run();
-  });
-}
-
 if (Platform.OS !== 'web') {
   void ensureCategories();
 
   setRerouteHost({
-    openNavApp: (app, destination, placeQuery, via) => openNavApp(app, destination, placeQuery, via),
     showOffer: (notice) => void post(notice, OFFER_CATEGORY).catch((error: unknown) => console.warn('[reroute] offer notification failed', error)),
-    showCarryOn: (notice) =>
-      void post(notice, CARRY_ON_CATEGORY).catch((error: unknown) => console.warn('[reroute] carry-on notification failed', error)),
     showNotice: (notice) => presentBanner({ kind: 'notice', title: notice.title, body: notice.body }),
     clear,
   });
@@ -112,13 +87,7 @@ if (Platform.OS !== 'web') {
       declineReroute('notification');
       return;
     }
-    if (actionIdentifier === ACTION_REROUTE) {
-      whenActive(() => void acceptReroute('notification'));
-      return;
-    }
-    if (actionIdentifier === ACTION_CARRY_ON) {
-      whenActive(() => void carryOn('notification'));
-    }
+    if (actionIdentifier === ACTION_REROUTE) acceptReroute('notification');
     // A plain tap just opens Shotgun - the card is there with the buttons.
   });
 

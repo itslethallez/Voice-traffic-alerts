@@ -15,13 +15,15 @@ const CATEGORY: Record<RerouteReason, AlertFilterCategory> = {
 };
 
 export interface RerouteCardProps {
-  reason: RerouteReason;
+  /** null = the driver's own Reroute (no alert). */
+  reason: RerouteReason | null;
   title: string;
   /** "Port Rd · Adds about 3 min". */
   detail: string;
   /** The quote box ("Tap reroute and I'll send you around it..."). */
   hint: string;
   primaryLabel: string;
+  /** '' = no second button. */
   secondaryLabel: string;
   onPrimary: () => void;
   onSecondary: () => void;
@@ -29,12 +31,13 @@ export interface RerouteCardProps {
 
 /**
  * Stage 5 reroute card (mockup board 5): the offer ("Reroute" / "Keep
- * going") and, for Waze / Apple Maps, the second leg ("Carry on" / "Done").
+ * going") and, while Shotgun coaches the driver around it, the next turn
+ * with "Stop".
  * Mockup deviation, on purpose: "Tap", not "Say", until voice control
  * exists - the hint never promises something that doesn't work.
  */
 export function RerouteCard({ reason, title, detail, hint, primaryLabel, secondaryLabel, onPrimary, onSecondary }: RerouteCardProps) {
-  const visual = alertVisual(CATEGORY[reason]);
+  const visual = alertVisual(reason ? CATEGORY[reason] : 'hazard');
   return (
     <View style={[styles.card, { borderColor: visual.color }]} accessibilityLiveRegion="assertive">
       <Stack gap="md">
@@ -64,14 +67,16 @@ export function RerouteCard({ reason, title, detail, hint, primaryLabel, seconda
           >
             <Text style={[styles.buttonLabel, styles.buttonLabelPrimary]}>{primaryLabel}</Text>
           </Pressable>
-          <Pressable
-            onPress={onSecondary}
-            style={[styles.button, styles.buttonSecondary]}
-            accessibilityRole="button"
-            accessibilityLabel={secondaryLabel}
-          >
-            <Text style={styles.buttonLabel}>{secondaryLabel}</Text>
-          </Pressable>
+          {secondaryLabel ? (
+            <Pressable
+              onPress={onSecondary}
+              style={[styles.button, styles.buttonSecondary]}
+              accessibilityRole="button"
+              accessibilityLabel={secondaryLabel}
+            >
+              <Text style={styles.buttonLabel}>{secondaryLabel}</Text>
+            </Pressable>
+          ) : null}
         </Row>
       </Stack>
     </View>
