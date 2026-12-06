@@ -72,7 +72,9 @@ export function CruiseStatusPill({
             stale or offline feed visibly stops "pinging". */}
         <PingMark size={sizes.pingSm} dotColor={DOT_COLOR[feedState]} alertDot={false} animate={feedState === 'live'} />
         <Column flex={1}>
-          <Text style={styles.title} numberOfLines={1}>
+          {/* Two lines, never cut off: "Riding shotgun to Adelaide Oval
+              Functions and Events" must be readable in full. */}
+          <Text style={styles.title} numberOfLines={2}>
             {title}
           </Text>
           <Text
@@ -117,7 +119,8 @@ function formatKm(km: number): string {
 const styles = StyleSheet.create({
   pill: {
     flex: 1,
-    height: sizes.chrome,
+    minHeight: sizes.chrome,
+    paddingVertical: spacing.xs,
     borderRadius: radii.pill,
     backgroundColor: colors.surface,
     flexDirection: 'row',

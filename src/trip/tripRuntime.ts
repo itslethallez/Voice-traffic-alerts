@@ -62,7 +62,7 @@ import {
 } from '../speech/announcer';
 import { delay } from '../speech/delay';
 import { nativeDelay } from '../speech/nativeDelay';
-import { BRIEFING_FIXTURE_ENABLED } from '../config/featureFlags';
+import { BRIEFING_FIXTURE_ENABLED, DRIVE_SIM_ENABLED } from '../config/featureFlags';
 import { briefingFixtureAlerts } from '../dev/briefingFixture';
 import { formatBriefingAlert, NO_BRIEFING_ALERTS_MESSAGE } from '../speech/formatAnnouncement';
 import { formatSpeedCameraWarning } from '../speech/formatSpeedCameraWarning';
@@ -82,6 +82,7 @@ import { alertBanner, noticeBanner } from '../banner/bannerText';
 import { presentOverlay } from '../overlay/overlayPresenter';
 import { buildRideOverlay } from '../overlay/rideOverlayContent';
 import { simulatedRideAlerts } from '../dev/rideSimulation';
+import { followRoute, resetFollowRoute } from '../handoff/followRoute';
 import { feedStateFor } from '../screens/cruise/feedState';
 import { computeRateLimitBackoffMs } from './backoff';
 import {
@@ -286,6 +287,7 @@ async function refreshCorridorAlerts(driver: DriverState): Promise<void> {
 
 /** Call when a new trip starts (e.g. app cold start) to clear all of the above. */
 export function resetTripRuntime(): void {
+  resetFollowRoute();
   lastForegroundFixAtMs = null;
   ignoringBackgroundFixes = false;
   announcerState = createInitialAnnouncerState();
@@ -516,6 +518,8 @@ export function handleDriverUpdate(
   checkGoogleTtsWatchdog(Date.now());
   // Stage 4: a handed-off ride ends itself on arrival, screen on or off.
   checkHandoffArrival(driver.position);
+  // Stage 5: the driver left Shotgun's route - re-plan it from here.
+  followRoute(driver.position, nowMs);
   noteJourneyStart(driver.speedKmh, nowMs);
   updateRideOverlay(driver.position, nowMs);
   noteFixTiming(driver, nowMs);
@@ -797,7 +801,7 @@ let journeyStartedAtMs: number | null = null;
 /** Dev drive-test aid: EXPO_PUBLIC_BANNER_DEMO=1 shows the strip without
  * moving (the emulator's simulated GPS can't always drive). */
 const OVERLAY_DEMO =
-  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1';
+  (typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1') || DRIVE_SIM_ENABLED;
 
 function noteJourneyStart(speedKmh: number, nowMs: number): void {
   if (useHandoffStore.getState().status !== 'riding') {

@@ -82,7 +82,7 @@ existing references to "stage 4", "stage 7" etc. stay valid.
 | 3c | Direction-aware warning zone (see below) | **PR #17** (on #16); awaiting iPhone drive test |
 | 8 | Visual refresh + brand rollout | **signed off 30 Nov 2026** (emulator) - PR #18; brand rollout + nav-app strip PR #20 |
 | 4 | Handoff (Waze / Google Maps / Apple Maps) | **signed off 30 Nov 2026** (emulator) - PR #19; iPhone checks open |
-| 5 | Reroute | not started - next stage |
+| 5 | Follow the driver's route (reroute removed 6 Dec) | PR #21 (`stage-5-reroute`, on #20); awaiting owner check |
 | 6 | National data | |
 | 7 | Community pipeline | plan approved; code only after stages 3–5 |
 
@@ -113,6 +113,30 @@ lookups). 849/849 tests. iOS build 59 is built, but TestFlight upload is
 blocked on an unsigned Apple agreement (App Store Connect -> Business);
 resend with `eas submit -p ios --id d137230b-5c2c-4571-b375-f3e7ed9c1410`
 once it is signed. Awaiting the iPhone drive test.
+
+## Stage 5 - follow the driver's real route (owner decision 6 Dec 2026)
+
+The 30 Nov reroute build (offers, detours, Reroute / Keep going buttons,
+voice coaching) was **removed**: Google Maps always asks "Exit
+navigation?" when sent a new route, and drivers won't change nav apps.
+Now:
+
+- Shotgun tells the driver everything ahead (hazards, police, cameras -
+  cameras are warnings only). It **never reroutes or coaches**; the driver
+  decides, and their own nav app reroutes them.
+- Nav apps don't share their route, so Shotgun keeps its own (Mapbox,
+  planned at handoff). When the driver is **100 m+ off it for 20 s**, it
+  is re-planned from where they are to the destination, **at most once a
+  minute**; nothing is spoken and nothing is sent to the nav app. Old
+  route kept if Directions fails. `src/handoff/followRoute.ts`,
+  `[handoff] replanned` log line.
+- Kept from the 30 Nov build: full-width Android strip, Google Maps
+  `dir_action=navigate` (starts navigating straight away), pnpm-only
+  install guard (`scripts/requirePnpm.js`).
+- Drive sim: `EXPO_PUBLIC_DRIVE_SIM=1` in `.env` (works in release builds)
+  puts sample police / mobile camera / crash / closure on the route;
+  `python scripts/dev/sim_drive.py` drives it, `--leave-at KM` leaves the
+  route to test the re-plan.
 
 ## Current status (as of 30 Nov 2026)
 

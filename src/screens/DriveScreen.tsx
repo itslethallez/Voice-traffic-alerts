@@ -287,7 +287,7 @@ export function DriveScreen({ focusedAlert = null, onFocusAlert, onOpenSearch, o
         } again`}
       >
         <Navigation2 size={18} strokeWidth={2.2} color={colors.accent} />
-        <Text style={[styles.destinationLabel, styles.ridingLabel]} numberOfLines={1}>
+        <Text style={[styles.destinationLabel, styles.ridingLabel]} numberOfLines={2}>
           {handoffApp ? `Back to ${NAV_APP_LABELS[handoffApp]}` : 'Riding shotgun'}
         </Text>
       </Pressable>
@@ -583,7 +583,10 @@ const styles = StyleSheet.create({
   },
   ridingButton: {
     flex: 1,
+    minHeight: sizes.chrome,
+    height: undefined,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     borderWidth: 2,
     borderColor: colors.accent,
   },

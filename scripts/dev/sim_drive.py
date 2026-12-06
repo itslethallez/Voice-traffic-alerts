@@ -5,6 +5,12 @@ rides along on the same fixes (strip, banners, voice).
 Dev-only (Python 3, no packages). Run from the repo root:
     python scripts/dev/sim_drive.py            # to the destination last picked in Shotgun
     python scripts/dev/sim_drive.py --to -34.915,138.596 --kmh 70
+    python scripts/dev/sim_drive.py --leave-at 1.5   # turn off Shotgun's route after 1.5 km
+
+Build with EXPO_PUBLIC_DRIVE_SIM=1 in .env (release builds too) so Shotgun
+places sample police / mobile camera / crash / road closure on the route and
+logs the route for this script. --leave-at drives off the route (via a point
+600 m to the side) so Shotgun's re-plan ([handoff] replanned) can be checked.
 
 Start point = the emulator's current GPS position. Route = Mapbox Directions
 (driving) with the app's public token from .env. Sends one NMEA GPRMC fix a
@@ -77,6 +83,20 @@ def decode_polyline(s):
     return pts
 
 
+def offset(p, course_deg, meters):
+    """The point `meters` from p on bearing course_deg (flat-earth, short range)."""
+    d = meters / 6371000
+    b = math.radians(course_deg)
+    return (p[0] + math.degrees(d * math.cos(b)), p[1] + math.degrees(d * math.sin(b)) / math.cos(math.radians(p[0])))
+
+
+def mapbox_route(points):
+    coords = ';'.join(f'{q[1]},{q[0]}' for q in points)
+    url = (f'https://api.mapbox.com/directions/v5/mapbox/driving/{coords}'
+           f'?geometries=geojson&overview=full&access_token={mapbox_token()}')
+    return json.load(urllib.request.urlopen(url))['routes'][0]
+
+
 def picked_destination():
     hits = re.findall(r'\[handoff\] destination picked "([^"]*)" at (-?[\d.]+),(-?[\d.]+)', adb('logcat', '-d', '-s', 'ReactNativeJS:*'))
     if not hits:
@@ -134,6 +154,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--to', help='lat,lng (default: last destination picked in Shotgun)')
     ap.add_argument('--kmh', type=float, default=60)
+    ap.add_argument('--leave-at', type=float, help="km after which to drive off Shotgun's route")
     args = ap.parse_args()
 
     if args.to:
@@ -149,9 +170,7 @@ def main():
         route = {'distance': total}
         print("Following Shotgun's planned route (where its sample alerts are).", flush=True)
     else:
-        url = (f'https://api.mapbox.com/directions/v5/mapbox/driving/{start[1]},{start[0]};{lng},{lat}'
-               f'?geometries=geojson&overview=full&access_token={mapbox_token()}')
-        route = json.load(urllib.request.urlopen(url))['routes'][0]
+        route = mapbox_route([start, (lat, lng)])
         pts = [(c[1], c[0]) for c in route['geometry']['coordinates']]
     print(f'Driving to {label}: {route["distance"] / 1000:.1f} km at {args.kmh:.0f} km/h '
           f'(~{route["distance"] / (args.kmh / 3.6) / 60:.0f} min). Ctrl+C to stop.', flush=True)
@@ -163,8 +182,18 @@ def main():
           'NMEA ignored by this emulator - using geo fix (no course: Shotgun may treat alerts as behind).', flush=True)
     pos, i, done = pts[0], 0, 0.0
     course = 0.0
+    left_route = args.leave_at is None
     try:
         while i < len(pts) - 1:
+            if not left_route and done >= args.leave_at * 1000:
+                left_route = True
+                side = offset(pos, course + 90, 600)
+                try:
+                    pts = [pos] + [(c[1], c[0]) for c in mapbox_route([pos, side, (lat, lng)])['geometry']['coordinates']]
+                    i = 0
+                    print("\nLeaving Shotgun's route (via a point 600 m to the right).", flush=True)
+                except Exception as e:  # keep driving the old route
+                    print(f'\nCould not plan a way off the route: {e}', flush=True)
             target = pts[i + 1]
             seg = hav(pos, target)
             if seg <= step:

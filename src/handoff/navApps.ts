@@ -38,12 +38,14 @@ export function navAppUrl(app: NavAppId, destination: GeoPoint, placeQuery?: str
     case 'waze':
       return `https://waze.com/ul?ll=${lat}%2C${lng}&navigate=yes`;
     case 'google':
+      // dir_action=navigate starts driving straight away instead of the
+      // route preview (owner, 6 Dec 2026).
       // Google snaps bare coordinates to the nearest business ("Adelaide
       // Oval Turf Solutions" for the Oval) - the name + address resolves to
       // the place the driver actually picked. Coordinates are the fallback.
       return `https://www.google.com/maps/dir/?api=1&destination=${
         placeQuery ? encodeURIComponent(placeQuery) : `${lat}%2C${lng}`
-      }&travelmode=driving`;
+      }&travelmode=driving&dir_action=navigate`;
     case 'apple':
       return `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`;
   }

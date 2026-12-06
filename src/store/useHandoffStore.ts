@@ -47,6 +47,9 @@ interface HandoffState {
   setReady: (route: HandoffRoute, onRoute: OnRouteCounts) => void;
   setError: (message: string) => void;
   startRiding: (app: NavAppId) => void;
+  /** Stage 5: the driver left Shotgun's route and it was re-planned from
+   * where they are - "on your route" tags and the strip use it from here. */
+  setRoutePolyline: (polyline: GeoPoint[], durationSeconds: number, distanceMeters: number) => void;
   end: () => void;
 }
 
@@ -65,5 +68,11 @@ export const useHandoffStore = create<HandoffState>((set) => ({
   setReady: (route, onRoute) => set({ status: 'ready', route, onRoute, error: null }),
   setError: (message) => set({ status: 'error', error: message }),
   startRiding: (app) => set({ status: 'riding', app }),
+  setRoutePolyline: (polyline, durationSeconds, distanceMeters) =>
+    set((state) => ({
+      route: state.route
+        ? { ...state.route, polyline, durationSeconds, distanceMeters }
+        : { polyline, durationSeconds, distanceMeters, via: null },
+    })),
   end: () => set(IDLE),
 }));
