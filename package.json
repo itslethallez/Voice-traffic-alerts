@@ -52,6 +52,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "preinstall": "node scripts/requirePnpm.js",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

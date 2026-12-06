@@ -99,6 +99,11 @@ confirming the generated Info.plist has the right permission strings and
 Requires Node 22.x and pnpm. All commands below use semicolons so they work
 as-is in PowerShell 5.1.
 
+Install with **pnpm only** (`npm install -g pnpm@10.33.0` if you don't have it).
+`npm install` / `yarn` are blocked by a preinstall check: they skip the
+native fixes in `patches/`, and the Android release build then fails
+(`jcenter()`, `checkReleaseDuplicateClasses`).
+
 ```powershell
 pnpm install
 Copy-Item .env.example .env
