@@ -102,7 +102,27 @@ let pendingSpeech: { text: string; atMs: number } | null = null;
 /** "Left the detour" on the strip: the banner is skipped while the strip
  * shows, so the strip must say it, or it would be voice-only. */
 export const NOTICE_ON_STRIP_MS = 60_000;
-let stripNotice: { reason: RerouteReason; untilMs: number } | null = null;
+/** Google Maps asks "Exit navigation?" before it takes a new route from
+ * another app while it is already navigating, and no link or intent skips
+ * that (owner, emulator 6 Dec 2026). So after Shotgun hands Google a new
+ * route, the strip and the voice say to tap Yes. */
+export const GOOGLE_CONFIRM_MS = 20_000;
+export const GOOGLE_CONFIRM_SPOKEN = 'Tap Yes in Google Maps to switch route.';
+let stripNotice: { title: string; subtitle: string; accentColor: string; untilMs: number } | null = null;
+
+/** After Shotgun opens Google Maps with a new route mid-ride. */
+function promptGoogleConfirm(app: NavAppId): void {
+  if (app !== 'google') return;
+  const now = Date.now();
+  stripNotice = {
+    title: 'Tap Yes in Google Maps',
+    subtitle: 'Google asks before it switches to the new route',
+    accentColor: colors.accent,
+    untilMs: now + GOOGLE_CONFIRM_MS,
+  };
+  say(GOOGLE_CONFIRM_SPOKEN, now);
+  console.log('[reroute] Google Maps will ask "Exit navigation?" - told the driver to tap Yes');
+}
 
 export function resetReroute(): void {
   handled.clear();
@@ -262,7 +282,12 @@ function trackLeg(position: GeoPoint): void {
     const text = offDetourSpoken(leg.reason);
     say(text, Date.now());
     host.showNotice({ title: text, body: null });
-    stripNotice = { reason: leg.reason, untilMs: Date.now() + NOTICE_ON_STRIP_MS };
+    stripNotice = {
+      title: 'Left the detour',
+      subtitle: `The ${rerouteNoun(leg.reason)} may still be on your route`,
+      accentColor: colors.caution,
+      untilMs: Date.now() + NOTICE_ON_STRIP_MS,
+    };
   }
 }
 
@@ -290,6 +315,7 @@ export async function acceptReroute(source: RerouteSource): Promise<boolean> {
   useRerouteStore.getState().setLeg({ app, reason: offer.reason, via, polyline, phase: 'to-via' });
   offDetourFixes = 0;
   host.clear();
+  promptGoogleConfirm(app);
   return true;
 }
 
@@ -346,6 +372,7 @@ export async function manualReroute(): Promise<boolean> {
   if (store.offer || store.leg) host.clear();
   store.reset();
   offDetourFixes = 0;
+  promptGoogleConfirm(ride.app);
   return true;
 }
 
@@ -381,9 +408,9 @@ export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute
   }
   if (stripNotice && Date.now() < stripNotice.untilMs) {
     return {
-      title: 'Left the detour',
-      subtitle: `The ${rerouteNoun(stripNotice.reason)} may still be on your route`,
-      accentColor: colors.caution,
+      title: stripNotice.title,
+      subtitle: stripNotice.subtitle,
+      accentColor: stripNotice.accentColor,
       effect: 'none',
       flashKey: null,
       primaryLabel: '',

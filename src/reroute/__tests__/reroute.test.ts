@@ -20,6 +20,7 @@ import {
   carryOn,
   declineReroute,
   manualReroute,
+  GOOGLE_CONFIRM_SPOKEN,
   MISSING_FIXES_TO_WITHDRAW,
   OFF_DETOUR_FIXES,
   handleStripAction,
@@ -261,6 +262,16 @@ describe('reroute runtime', () => {
     expect(useRerouteStore.getState().leg).toBeNull();
   });
 
+  it('Google Maps: after Reroute, the strip and voice say to tap Yes on its "Exit navigation?"', async () => {
+    startRide('google');
+    updateReroute(north(0), 1_000, [crash]);
+    await flush();
+    takeRerouteSpeech(1_000);
+    expect(await acceptReroute('strip')).toBe(true);
+    expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
+    expect(rerouteStripState(north(0))).toMatchObject({ title: 'Tap Yes in Google Maps', primaryLabel: '', secondaryLabel: '' });
+  });
+
   it('Waze: sent to the via point first, then Carry on sends it to the destination', async () => {
     startRide('waze');
     updateReroute(north(0), 1_000, [crash]);
@@ -347,6 +358,19 @@ describe('reroute runtime', () => {
     updateReroute(north(0), 1_000, [alert({ alert_id: 'p', type: 'POLICE', at: north(2000) })]);
     expect(await manualReroute()).toBe(true);
     expect(fake.opened).toEqual([{ app: 'apple', destination: DESTINATION, via: null }]);
+  });
+
+  it("the driver's own Reroute: Google gets the tap-Yes prompt, other apps don't", async () => {
+    startRide('google');
+    expect(await manualReroute()).toBe(true);
+    expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
+    expect(rerouteStripState(north(0))?.title).toBe('Tap Yes in Google Maps');
+    resetReroute();
+    useHandoffStore.getState().end();
+    startRide('waze');
+    expect(await manualReroute()).toBe(true);
+    expect(takeRerouteSpeech(Date.now())).toBeNull();
+    expect(rerouteStripState(north(0))).toBeNull();
   });
 
   it('a ride ending clears everything', async () => {
