@@ -43,6 +43,10 @@ export function navAppUrl(
     case 'waze':
       return `https://waze.com/ul?ll=${lat}%2C${lng}&navigate=yes`;
     case 'google':
+      // dir_action=navigate starts driving straight away. Without it Google
+      // opens the route preview, and while it is already navigating it
+      // first asks "Exit navigation?" (owner, emulator 6 Dec 2026 - Stage 5
+      // Reroute over a running Google Maps).
       // Google snaps bare coordinates to the nearest business ("Adelaide
       // Oval Turf Solutions" for the Oval) - the name + address resolves to
       // the place the driver actually picked. Coordinates are the fallback.
@@ -53,7 +57,7 @@ export function navAppUrl(
         // Apple's don't, so those get a two-leg handoff instead
         // (supportsVia).
         via ? `&waypoints=${via.latitude.toFixed(6)}%2C${via.longitude.toFixed(6)}` : ''
-      }&travelmode=driving`;
+      }&travelmode=driving&dir_action=navigate`;
     case 'apple':
       return `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`;
   }

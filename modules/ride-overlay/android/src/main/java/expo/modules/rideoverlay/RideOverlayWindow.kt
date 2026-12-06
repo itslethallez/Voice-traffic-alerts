@@ -234,12 +234,13 @@ internal object RideOverlayWindow {
     }
   }
 
-  /** Pill: wraps its text, smaller type. Expanded: nearly full width. */
+  /** Always nearly full screen width (owner, 6 Dec 2026: the wrapped pill
+   * cut "Riding shotgun" off). Compact keeps the smaller type and padding. */
   private fun applySize(context: Context, compact: Boolean) {
     val view = root ?: return
     val lp = params ?: return
     val metrics = context.resources.displayMetrics
-    lp.width = if (compact) WindowManager.LayoutParams.WRAP_CONTENT else metrics.widthPixels - dp(context, 24f)
+    lp.width = metrics.widthPixels - dp(context, 24f)
     titleView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 16f else 20f)
     val padH = dp(context, if (compact) 14f else 16f)
     val padV = dp(context, if (compact) 9f else 14f)
@@ -249,11 +250,11 @@ internal object RideOverlayWindow {
       height = width
       marginEnd = dp(context, if (compact) 10f else 12f)
     }
-    // The text column must not stretch in the pill.
+    // The text column takes the rest of the row, so the title has room.
     (titleView?.parent as? View)?.layoutParams = LinearLayout.LayoutParams(
-      if (compact) LinearLayout.LayoutParams.WRAP_CONTENT else 0,
+      0,
       LinearLayout.LayoutParams.WRAP_CONTENT,
-      if (compact) 0f else 1f
+      1f
     )
     try {
       (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, lp)
