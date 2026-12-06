@@ -121,7 +121,7 @@ function promptGoogleConfirm(app: NavAppId): void {
     untilMs: now + GOOGLE_CONFIRM_MS,
   };
   say(GOOGLE_CONFIRM_SPOKEN, now);
-  console.log('[reroute] Google Maps will ask "Exit navigation?" - told the driver to tap Yes');
+  console.log('[reroute] handed Google Maps a new route - told the driver to tap Yes on its "Exit navigation?"');
 }
 
 export function resetReroute(): void {
