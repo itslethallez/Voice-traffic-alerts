@@ -107,7 +107,7 @@ export const NOTICE_ON_STRIP_MS = 60_000;
  * that (owner, emulator 6 Dec 2026). So after Shotgun hands Google a new
  * route, the strip and the voice say to tap Yes. */
 export const GOOGLE_CONFIRM_MS = 20_000;
-export const GOOGLE_CONFIRM_SPOKEN = 'If Google Maps asks, tap Yes to switch route.';
+export const GOOGLE_CONFIRM_SPOKEN = 'Tap Yes in Google Maps to switch route.';
 let stripNotice: { title: string; subtitle: string; accentColor: string; untilMs: number } | null = null;
 
 /** After Shotgun opens Google Maps with a new route mid-ride. */
@@ -115,8 +115,8 @@ function promptGoogleConfirm(app: NavAppId): void {
   if (app !== 'google') return;
   const now = Date.now();
   stripNotice = {
-    title: 'If Google Maps asks, tap Yes',
-    subtitle: 'That switches it to the new route',
+    title: 'Tap Yes in Google Maps',
+    subtitle: 'Google asks before it switches to the new route',
     accentColor: colors.accent,
     untilMs: now + GOOGLE_CONFIRM_MS,
   };
@@ -419,15 +419,6 @@ export function rerouteStripState(position: GeoPoint | null): RideOverlayReroute
   }
   stripNotice = null;
   return null;
-}
-
-/** Whether this strip button will hand Google Maps a new route (Shotgun
- * comes to the front first - src/overlay/nativeRideOverlay.ts). */
-export function stripActionOpensGoogle(action: 'primary' | 'secondary' | 'manual'): boolean {
-  const ride = useHandoffStore.getState();
-  if (ride.status !== 'riding' || ride.app !== 'google') return false;
-  if (action === 'manual') return true;
-  return action === 'primary' && useRerouteStore.getState().offer !== null;
 }
 
 /** A strip button: what it means depends on what the strip is showing.

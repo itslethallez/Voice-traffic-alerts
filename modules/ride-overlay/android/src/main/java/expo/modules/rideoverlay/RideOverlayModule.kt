@@ -60,29 +60,6 @@ class RideOverlayModule : Module() {
       main.post { RideOverlayWindow.show(ctx, stateJson) }
     }
 
-    // Stage 5: bring Shotgun to the front before it hands Google Maps a new
-    // route (owner's idea, 6 Dec 2026), so Google is reopened from Shotgun
-    // rather than receiving the route while its navigation is on screen.
-    // "Display over other apps" allows this start from the background.
-    Function("bringToFront") {
-      val ctx = context
-      val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-      if (launch == null) {
-        false
-      } else {
-        launch.addFlags(
-          Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        )
-        try {
-          ctx.startActivity(launch)
-          true
-        } catch (e: Exception) {
-          android.util.Log.w("RideOverlay", "[overlay] bringToFront failed", e)
-          false
-        }
-      }
-    }
-
     Function("hide") {
       main.post { RideOverlayWindow.hide() }
     }

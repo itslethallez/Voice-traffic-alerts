@@ -21,7 +21,6 @@ import {
   declineReroute,
   manualReroute,
   GOOGLE_CONFIRM_SPOKEN,
-  stripActionOpensGoogle,
   MISSING_FIXES_TO_WITHDRAW,
   OFF_DETOUR_FIXES,
   handleStripAction,
@@ -270,7 +269,7 @@ describe('reroute runtime', () => {
     takeRerouteSpeech(1_000);
     expect(await acceptReroute('strip')).toBe(true);
     expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
-    expect(rerouteStripState(north(0))).toMatchObject({ title: 'If Google Maps asks, tap Yes', primaryLabel: '', secondaryLabel: '' });
+    expect(rerouteStripState(north(0))).toMatchObject({ title: 'Tap Yes in Google Maps', primaryLabel: '', secondaryLabel: '' });
   });
 
   it('Waze: sent to the via point first, then Carry on sends it to the destination', async () => {
@@ -365,9 +364,7 @@ describe('reroute runtime', () => {
     startRide('google');
     expect(await manualReroute()).toBe(true);
     expect(takeRerouteSpeech(Date.now())).toBe(GOOGLE_CONFIRM_SPOKEN);
-    expect(rerouteStripState(north(0))?.title).toBe('If Google Maps asks, tap Yes');
-    expect(stripActionOpensGoogle('manual')).toBe(true);
-    expect(stripActionOpensGoogle('secondary')).toBe(false);
+    expect(rerouteStripState(north(0))?.title).toBe('Tap Yes in Google Maps');
     resetReroute();
     useHandoffStore.getState().end();
     startRide('waze');

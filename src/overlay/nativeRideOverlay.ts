@@ -5,7 +5,7 @@ import { refreshRideOverlay } from '../trip/tripRuntime';
 import { presentOverlay, setOverlayPresenter } from './overlayPresenter';
 import { GREETING, GREETING_MS, type RideOverlayState } from './rideOverlayContent';
 import { nativeDelay } from '../speech/nativeDelay';
-import { handleStripAction, stripActionOpensGoogle } from '../reroute/rerouteRuntime';
+import { handleStripAction } from '../reroute/rerouteRuntime';
 
 interface NativeRideOverlay {
   canDrawOverlaysAsync(): Promise<boolean>;
@@ -13,8 +13,6 @@ interface NativeRideOverlay {
   /** stateJson: RideOverlayState as JSON. */
   show(stateJson: string): void;
   hide(): void;
-  /** Stage 5: start Shotgun's own activity (false = couldn't). */
-  bringToFront(): boolean;
   /** Stage 5: a strip button pressed ('primary' / 'secondary'). */
   addListener(event: 'onAction', listener: (payload: { action: string }) => void): { remove(): void };
 }
@@ -62,36 +60,6 @@ export function openOverlaySettings(): void {
   native?.openOverlaySettings();
 }
 
-/** How long Shotgun stays in front before reopening the nav app. */
-export const FRONT_HOLD_MS = 800;
-const FRONT_WAIT_MS = 3_000;
-
-/**
- * Google Maps asks "Exit navigation?" when it gets a new route while its
- * navigation is on screen. Owner's idea (6 Dec 2026): come to the front
- * first, then hand the route over from Shotgun. If Shotgun can't come
- * forward in time, the route is sent anyway (the strip says to tap Yes).
- */
-async function viaShotgun(run: () => void): Promise<void> {
-  if (!native) return run();
-  if (AppState.currentState !== 'active' && native.bringToFront()) {
-    const active = await new Promise<boolean>((resolve) => {
-      const subscription = AppState.addEventListener('change', (state) => {
-        if (state !== 'active') return;
-        subscription.remove();
-        resolve(true);
-      });
-      void nativeDelay(FRONT_WAIT_MS).then(() => {
-        subscription.remove();
-        resolve(AppState.currentState === 'active');
-      });
-    });
-    console.log(`[reroute] Shotgun ${active ? 'in front' : 'did not come forward'} before reopening Google Maps`);
-    if (active) await nativeDelay(FRONT_HOLD_MS);
-  }
-  run();
-}
-
 if (native) {
   setOverlayPresenter((state) => {
     if ((current === null) !== (state === null)) console.log(`[overlay] ${state ? 'riding - strip on' : 'ride over - strip off'}`);
@@ -107,9 +75,7 @@ if (native) {
   // over other apps" lets Shotgun open the nav app from the background.
   native.addListener('onAction', ({ action }) => {
     console.log(`[reroute] strip button ${action}`);
-    if (action !== 'primary' && action !== 'secondary' && action !== 'manual') return;
-    if (stripActionOpensGoogle(action)) void viaShotgun(() => handleStripAction(action));
-    else handleStripAction(action);
+    if (action === 'primary' || action === 'secondary' || action === 'manual') handleStripAction(action);
   });
   // End / cancel / arrival: drop the strip at once, not on the next fix.
   useHandoffStore.subscribe((state, previous) => {
