@@ -5,6 +5,12 @@ rides along on the same fixes (strip, banners, voice).
 Dev-only (Python 3, no packages). Run from the repo root:
     python scripts/dev/sim_drive.py            # to the destination last picked in Shotgun
     python scripts/dev/sim_drive.py --to -34.915,138.596 --kmh 70
+    python scripts/dev/sim_drive.py --no-follow-reroute   # ignore a coached detour
+
+Build with EXPO_PUBLIC_DRIVE_SIM=1 in .env (release builds too) so Shotgun
+places sample police / mobile camera / crash / road closure on the route and
+logs its route and any coached detour; the car then drives the detour when
+you press Reroute.
 
 Start point = the emulator's current GPS position. Route = Mapbox Directions
 (driving) with the app's public token from .env. Sends one NMEA GPRMC fix a
@@ -77,6 +83,16 @@ def decode_polyline(s):
     return pts
 
 
+def latest_detour():
+    """The detour Shotgun is coaching (logged by drive-sim builds), or None."""
+    hits = re.findall(r'\[reroute\] coaching polyline (\S+)', adb('logcat', '-d', '-s', 'ReactNativeJS:*'))
+    return hits[-1] if hits else None
+
+
+def nearest_index(pts, pos):
+    return min(range(len(pts)), key=lambda k: hav(pts[k], pos))
+
+
 def picked_destination():
     hits = re.findall(r'\[handoff\] destination picked "([^"]*)" at (-?[\d.]+),(-?[\d.]+)', adb('logcat', '-d', '-s', 'ReactNativeJS:*'))
     if not hits:
@@ -134,6 +150,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--to', help='lat,lng (default: last destination picked in Shotgun)')
     ap.add_argument('--kmh', type=float, default=60)
+    ap.add_argument('--no-follow-reroute', dest='follow_reroute', action='store_false',
+                    help="keep to the original route when Shotgun coaches a detour (tests 'left the detour')")
     args = ap.parse_args()
 
     if args.to:
@@ -163,8 +181,19 @@ def main():
           'NMEA ignored by this emulator - using geo fix (no course: Shotgun may treat alerts as behind).', flush=True)
     pos, i, done = pts[0], 0, 0.0
     course = 0.0
+    # A detour coached before this run started isn't this drive's.
+    seen_detour = latest_detour()
+    tick = 0
     try:
         while i < len(pts) - 1:
+            tick += 1
+            if args.follow_reroute and tick % 3 == 0:
+                detour = latest_detour()
+                if detour and detour != seen_detour:
+                    seen_detour = detour
+                    pts = decode_polyline(detour)
+                    i = nearest_index(pts, pos)
+                    print('\nShotgun is coaching a detour - driving it.', flush=True)
             target = pts[i + 1]
             seg = hav(pos, target)
             if seg <= step:

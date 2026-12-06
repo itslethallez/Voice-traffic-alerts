@@ -114,6 +114,7 @@ function fakeHost() {
     clear: () => {
       clears += 1;
     },
+    flush: () => undefined,
   };
   return { host, offers, notices, clears: () => clears };
 }
@@ -392,6 +393,17 @@ describe('reroute runtime', () => {
     expect(Math.round((avoided.latitude - -35) * M_PER_DEG_LAT)).toBe(1000);
     expect(useRerouteStore.getState().leg?.reason).toBeNull();
     expect(takeRerouteSpeech(Date.now())).toMatch(/talk you a different way/);
+  });
+
+  it("the driver's own Reroute always answers: no location yet, already coaching", async () => {
+    startRide('google');
+    expect(await manualReroute()).toBe(false);
+    expect(takeRerouteSpeech(Date.now())).toMatch(/don't have your location yet/);
+    updateReroute(north(0), 1_000, []);
+    expect(await manualReroute()).toBe(true);
+    takeRerouteSpeech(Date.now());
+    expect(await manualReroute()).toBe(false);
+    expect(takeRerouteSpeech(Date.now())).toMatch(/already talking you around/);
   });
 
   it("the driver's own Reroute says so when there is no other way", async () => {

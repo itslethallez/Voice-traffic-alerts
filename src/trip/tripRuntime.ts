@@ -62,7 +62,7 @@ import {
 } from '../speech/announcer';
 import { delay } from '../speech/delay';
 import { nativeDelay } from '../speech/nativeDelay';
-import { BRIEFING_FIXTURE_ENABLED } from '../config/featureFlags';
+import { BRIEFING_FIXTURE_ENABLED, DRIVE_SIM_ENABLED } from '../config/featureFlags';
 import { briefingFixtureAlerts } from '../dev/briefingFixture';
 import { formatBriefingAlert, NO_BRIEFING_ALERTS_MESSAGE } from '../speech/formatAnnouncement';
 import { formatSpeedCameraWarning } from '../speech/formatSpeedCameraWarning';
@@ -807,7 +807,7 @@ let journeyStartedAtMs: number | null = null;
 /** Dev drive-test aid: EXPO_PUBLIC_BANNER_DEMO=1 shows the strip without
  * moving (the emulator's simulated GPS can't always drive). */
 const OVERLAY_DEMO =
-  typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1';
+  (typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_BANNER_DEMO === '1') || DRIVE_SIM_ENABLED;
 
 function noteJourneyStart(speedKmh: number, nowMs: number): void {
   if (useHandoffStore.getState().status !== 'riding') {
@@ -861,11 +861,18 @@ function currentFeedState(nowMs: number) {
   return feedStateFor({ isOffline: trip.isOffline, fetchedAtMs: alertsCache.fetchedAtMs, pollMode: trip.pollMode, nowMs });
 }
 
-/** Stage 5: the reroute offer / carry-on / left-the-detour line, spoken
+/** Stage 5: speak a reroute line now (a button was pressed), in turn with
+ * the other speech, and redraw the strip - not on the next fix. */
+export function flushReroute(): void {
+  updateChain = updateChain.then(() => speakRerouteLine(useSettingsStore.getState())).catch(() => {});
+  refreshRideOverlay();
+}
+
+/** Stage 5: the reroute offer / coaching / left-the-detour line, spoken
  * after the alert itself so it never talks over it. */
 async function speakRerouteLine(settings: ReturnType<typeof useSettingsStore.getState>): Promise<void> {
   const text = takeRerouteSpeech(Date.now());
-  if (!text) return;
+  if (!text || settings.masterMute) return;
   try {
     await speakAsync(text, { rate: settings.voiceRate, volume: settings.voiceVolume });
   } catch (error) {

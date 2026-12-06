@@ -3,6 +3,8 @@ import { haversineDistance } from '../geo/distance';
 import { pointAlong, projectAlong } from '../geo/alongRoute';
 import { formatMeters, type RideOverlayReroute } from '../overlay/rideOverlayContent';
 import { colors } from '../theme/tokens';
+import { LOG_ROUTES_FOR_SIM } from '../config/featureFlags';
+import { encodePolyline } from '../dev/rideSimulation';
 import type { GeoPoint } from '../geo/types';
 import { useHandoffStore, type HandoffDestination } from '../store/useHandoffStore';
 import { useRerouteStore, type RerouteOffer } from '../store/useRerouteStore';
@@ -54,12 +56,16 @@ export interface RerouteHost {
   /** Plain banner - a disclosure, no buttons. */
   showNotice(notice: RerouteNotice): void;
   clear(): void;
+  /** Speak the pending line now and redraw the strip, instead of waiting
+   * for the next GPS fix (a button press must answer straight away). */
+  flush(): void;
 }
 
 const NO_HOST: RerouteHost = {
   showOffer: () => undefined,
   showNotice: () => undefined,
   clear: () => undefined,
+  flush: () => undefined,
 };
 
 type Planner = (input: PlanDetourInput) => Promise<DetourResult>;
@@ -102,6 +108,9 @@ let pendingSpeech: { text: string; atMs: number } | null = null;
 export const NOTICE_ON_STRIP_MS = 60_000;
 let stripNotice: { title: string; subtitle: string; accentColor: string; untilMs: number } | null = null;
 let coachProgress: CoachProgress = newCoachProgress();
+const LOOKING_SPOKEN = 'Looking for another way.';
+const NO_LOCATION_SPOKEN = "I don't have your location yet. Try again in a moment.";
+const ALREADY_COACHING_SPOKEN = "I'm already talking you around. Tap stop in Shotgun to cancel.";
 /** The driver's own Reroute: avoid the road from here to this far ahead. */
 export const MANUAL_AVOID_AHEAD_M = 1_000;
 
@@ -150,6 +159,7 @@ export function takeRerouteSpeech(nowMs: number): string | null {
 
 function say(text: string, nowMs: number): void {
   pendingSpeech = { text, atMs: nowMs };
+  host.flush();
 }
 
 function aheadOnRoute(point: GeoPoint, position: GeoPoint, route: readonly GeoPoint[]): { ahead: number; off: number } {
@@ -287,6 +297,8 @@ function startCoaching(reason: RerouteReason | null, detour: Detour, from: GeoPo
   useHandoffStore.getState().setRoutePolyline(detour.polyline, detour.durationSeconds, detour.distanceMeters);
   useRerouteStore.getState().setOffer(null);
   useRerouteStore.getState().setLeg({ reason, coach: detour.coach, next });
+  // Drive-sim builds: scripts/dev/sim_drive.py switches to the detour.
+  if (LOG_ROUTES_FOR_SIM) console.log(`[reroute] coaching polyline ${encodePolyline(detour.polyline)}`);
   say(coachStartSpoken(reason, firstTurn), Date.now());
   host.clear();
 }
@@ -331,13 +343,30 @@ export async function manualReroute(): Promise<boolean> {
   const route = ride.route?.polyline;
   const position = lastPosition;
   const store = useRerouteStore.getState();
-  if (ride.status !== 'riding' || !ride.destination || !route || route.length < 2 || !position) return false;
-  if (store.leg || planning) return false;
+  if (ride.status !== 'riding' || !ride.destination || !route || route.length < 2) {
+    console.log('[reroute] driver reroute - not riding with a route');
+    return false;
+  }
+  if (!position) {
+    console.log('[reroute] driver reroute - no location yet');
+    say(NO_LOCATION_SPOKEN, Date.now());
+    return false;
+  }
+  if (planning) {
+    console.log('[reroute] driver reroute - already looking');
+    return false;
+  }
+  if (store.leg) {
+    console.log('[reroute] driver reroute - already coaching');
+    say(ALREADY_COACHING_SPOKEN, Date.now());
+    return false;
+  }
   const along = projectAlong(position, route).alongMeters;
   const avoid = pointAlong(route, along + MANUAL_AVOID_AHEAD_M);
   const destination = ride.destination;
   planning = true;
   console.log('[reroute] driver reroute - looking for a different way past the road ahead');
+  say(LOOKING_SPOKEN, Date.now());
   const result = await planner({ origin: position, destination: destination.point, alert: avoid, route }).catch(
     (): DetourResult => ({ kind: 'none', reason: 'failed' })
   );

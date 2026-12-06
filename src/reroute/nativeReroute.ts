@@ -5,6 +5,7 @@ import { presentBanner } from '../banner/bannerPresenter';
 import { useHandoffStore } from '../store/useHandoffStore';
 import { colors } from '../theme/tokens';
 import { isRideStripShowing } from '../overlay/nativeRideOverlay';
+import { flushReroute } from '../trip/tripRuntime';
 import { acceptReroute, declineReroute, setRerouteHost, type RerouteNotice } from './rerouteRuntime';
 
 /**
@@ -76,6 +77,7 @@ if (Platform.OS !== 'web') {
     showOffer: (notice) => void post(notice, OFFER_CATEGORY).catch((error: unknown) => console.warn('[reroute] offer notification failed', error)),
     showNotice: (notice) => presentBanner({ kind: 'notice', title: notice.title, body: notice.body }),
     clear,
+    flush: flushReroute,
   });
 
   Notifications.addNotificationResponseReceivedListener((response) => {
